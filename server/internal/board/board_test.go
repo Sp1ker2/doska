@@ -58,7 +58,7 @@ func values(t *testing.T, s *Store, id string) map[string]map[string]any {
 	return out
 }
 
-// The same file checks the browser code: web/src/doc.test.ts.
+// The same file checks the browser code: web/src/board/board.test.ts.
 func TestMergeInAnyOrder(t *testing.T) {
 	s, _, _ := newBoard(t)
 	data, err := os.ReadFile("../../../testdata/merge.json")
@@ -239,6 +239,8 @@ func TestPeopleOnDifferentServers(t *testing.T) {
 	if m := ann.until("here"); m.Name != "Аня" {
 		t.Errorf("got %+v", m)
 	}
+	ann.send(map[string]any{"t": "changes", "changes": []Change{change("ann", 1, "s", `{"x":5}`)}})
+	ann.until("seen") // sent again after a lost answer: must not stay unconfirmed
 	// Bob goes offline, the board lives on, then he catches up.
 	bob.conn.CloseNow()
 	for i := range int64(5) {

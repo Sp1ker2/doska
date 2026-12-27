@@ -67,7 +67,7 @@ func (b *Bots) play(board string, x, y float64) {
 	noted := make(chan string, 1)
 	var all sync.WaitGroup
 	all.Go(func() { engineer.scheme(x, y, noted) })
-	all.Go(func() { artist.cat(x+760, y+150) })
+	all.Go(func() { artist.cat(x+800, y+360) })
 	all.Go(func() { editor.review(x, y+330, noted) })
 	all.Wait()
 }
@@ -250,7 +250,7 @@ func (g *guest) change(shape string, s set) {
 	h := g.bots.hub
 	clock, err := h.store.Clock(g.ctx, g.board)
 	if err == nil {
-		err = h.Draw(g.ctx, g.board, g.name, []Change{{Actor: g.id, Clock: clock + 1, Shape: shape, Set: values}})
+		_, err = h.Draw(g.ctx, g.board, g.name, []Change{{Actor: g.id, Clock: clock + 1, Shape: shape, Set: values}})
 	}
 	if err != nil && g.ctx.Err() == nil {
 		slog.Error("guest", "err", err)

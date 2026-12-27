@@ -22,7 +22,7 @@ CREATE TABLE changes (
 );
 
 -- The board as it is now: the winning value of every property. Values are
--- compared by (clock, actor), byte by byte, exactly as in web/src/doc.ts.
+-- compared by (clock, actor), byte by byte, exactly as in web/src/board/doc.ts.
 CREATE TABLE registers (
     board TEXT NOT NULL REFERENCES boards(id) ON DELETE CASCADE,
     shape TEXT NOT NULL,

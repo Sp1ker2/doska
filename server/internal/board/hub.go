@@ -228,20 +228,19 @@ func (r *room) fail(what string, err error) {
 	}
 }
 
-// Draw saves changes and tells everybody.
-func (h *Hub) Draw(ctx context.Context, board, author string, changes []Change) error {
+// Draw saves changes and tells everybody. It returns how many were new.
+func (h *Hub) Draw(ctx context.Context, board, author string, changes []Change) (int, error) {
 	saved, err := h.store.Apply(ctx, board, author, changes)
-	if err != nil || len(saved) == 0 {
-		return err
+	if err == nil && len(saved) > 0 {
+		h.announce("changes."+board, encode(changesMessage{"changes", saved}))
 	}
-	return h.announce("changes."+board, encode(changesMessage{"changes", saved}))
+	return len(saved), err
 }
 
-func (h *Hub) announce(subject string, data []byte) error {
+func (h *Hub) announce(subject string, data []byte) {
 	if err := h.bus.Publish(subject, data); err != nil {
 		slog.Error("announce", "err", err) // saved anyway; rooms check the database
 	}
-	return nil
 }
 
 // Here tells where somebody's pointer is. It is never saved.
@@ -256,7 +255,7 @@ type Here struct {
 	Draft json.RawMessage `json:"draft,omitempty"` // a shape that is being drawn right now
 }
 
-func (h *Hub) Show(board string, here Here) { _ = h.announce("here."+board, encode(here)) }
+func (h *Hub) Show(board string, here Here) { h.announce("here."+board, encode(here)) }
 
 func encode(v any) []byte {
 	data, err := json.Marshal(v)

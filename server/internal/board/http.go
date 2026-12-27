@@ -184,7 +184,8 @@ func (h *Hub) live(w http.ResponseWriter, r *http.Request) {
 			if !budget.wait(ctx, len(in.Changes)) {
 				return
 			}
-			if err := h.Draw(ctx, board, me.Name, in.Changes); err != nil {
+			fresh, err := h.Draw(ctx, board, me.Name, in.Changes)
+			if err != nil {
 				switch {
 				case errors.Is(err, ErrInvalid):
 					_ = conn.Close(closeBroken, "bad change")
@@ -196,6 +197,16 @@ func (h *Hub) live(w http.ResponseWriter, r *http.Request) {
 					}
 				}
 				return // not confirmed: the client keeps the changes and sends them again
+			}
+			if fresh < len(in.Changes) {
+				// Some were saved before, but the client missed the answer.
+				seen := make([]string, len(in.Changes))
+				for i, c := range in.Changes {
+					seen[i] = c.Actor + " " + strconv.FormatInt(c.Clock, 10)
+				}
+				if write(ctx, conn, encode(map[string]any{"t": "seen", "ids": seen})) != nil {
+					return
+				}
 			}
 		case "here":
 			if !number(in.X) || !number(in.Y) || len(in.Draft) > maxPropSize || !validDraft(in.Draft) || !canDraw && in.Draft != nil {
