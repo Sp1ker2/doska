@@ -1,0 +1,11 @@
+.env
+.idea/
+.vscode/
+node_modules/
+dist/
+.venv/
+__pycache__/
+.DS_Store
+.angular
+test-results/
+playwright-report/
