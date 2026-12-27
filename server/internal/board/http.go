@@ -1,0 +1,269 @@
+package board
+
+import (
+	"context"
+	"encoding/json"
+	"errors"
+	"log/slog"
+	"net/http"
+	"strconv"
+	"strings"
+	"time"
+	"unicode/utf8"
+
+	"github.com/coder/websocket"
+
+	"doska/server/internal/web"
+)
+
+func Handler(h *Hub, bots *Bots) http.Handler {
+	mux := http.NewServeMux()
+	mux.Handle("POST /api/boards", web.Handler(func(r *http.Request) (int, any, error) {
+		id, key, err := h.store.Create(r.Context())
+		return 201, map[string]string{"id": id, "key": key}, err
+	}))
+	mux.Handle("GET /api/boards/{id}/changes", web.Handler(func(r *http.Request) (int, any, error) {
+		after, err := strconv.ParseInt(r.URL.Query().Get("after"), 10, 64)
+		if err != nil || after < 0 {
+			return 0, nil, web.Fail(422, "validation", "after is a number")
+		}
+		if _, err := h.store.Open(r.Context(), r.PathValue("id"), ""); err != nil {
+			return 0, nil, translate(err)
+		}
+		list, err := h.store.Since(r.Context(), r.PathValue("id"), after, maxChanges, 5000)
+		return 200, list, err
+	}))
+	mux.Handle("POST /api/boards/{id}/guests", web.Handler(func(r *http.Request) (int, any, error) {
+		var in struct {
+			Key  string  `json:"key"`
+			X, Y float64 // where there is free space
+		}
+		if err := web.Read(r, &in); err != nil {
+			return 0, nil, err
+		}
+		if !number(in.X) || !number(in.Y) {
+			return 0, nil, web.Fail(422, "validation", "bad place")
+		}
+		canDraw, err := h.store.Open(r.Context(), r.PathValue("id"), in.Key)
+		if err != nil {
+			return 0, nil, translate(err)
+		}
+		if !canDraw {
+			return 0, nil, web.Fail(403, "read_only", "this link is for watching only")
+		}
+		if !bots.Invite(r.PathValue("id"), in.X, in.Y) {
+			return 0, nil, web.Fail(409, "busy", "guests are already here")
+		}
+		return 202, struct{}{}, nil
+	}))
+	mux.HandleFunc("GET /api/boards/{id}/live", h.live)
+	mux.HandleFunc("GET /healthz", func(w http.ResponseWriter, r *http.Request) {
+		if h.store.db.Ping(r.Context()) != nil || !h.bus.IsConnected() {
+			w.WriteHeader(503)
+		}
+	})
+	return mux
+}
+
+func translate(err error) error {
+	if errors.Is(err, ErrNotFound) {
+		return web.Fail(404, "not_found", err.Error())
+	}
+	return err
+}
+
+const (
+	closeNotFound = 4404
+	closeFull     = 4429
+	closeBroken   = 4422 // the client sent something wrong; repeating will not help
+)
+
+type hello struct {
+	Key   string `json:"key"`
+	Since int64  `json:"since"`
+	ID    string `json:"id"`
+	Name  string `json:"name"`
+	Hue   int    `json:"hue"`
+}
+
+// live is one person on a board. The key comes in the first message and not in
+// the address, so it does not get into logs.
+func (h *Hub) live(w http.ResponseWriter, r *http.Request) {
+	conn, err := websocket.Accept(w, r, nil) // refuses other origins
+	if err != nil {
+		return
+	}
+	defer conn.CloseNow()
+	conn.SetReadLimit(2 << 20)
+	ctx, cancel := context.WithCancel(r.Context())
+	defer cancel()
+
+	var me hello
+	first, stop := context.WithTimeout(ctx, 10*time.Second)
+	_, data, err := conn.Read(first)
+	stop()
+	if err != nil || json.Unmarshal(data, &me) != nil || !name.MatchString(me.ID) || me.Since < 0 {
+		_ = conn.Close(closeBroken, "bad greeting")
+		return
+	}
+	me.Name = cleanName(me.Name)
+	me.Hue = ((me.Hue % 360) + 360) % 360
+	board := r.PathValue("id")
+	canDraw, err := h.store.Open(ctx, board, me.Key)
+	if errors.Is(err, ErrNotFound) {
+		_ = conn.Close(closeNotFound, "no such board")
+		return
+	}
+	if err != nil {
+		slog.Error("open board", "err", err)
+		return
+	}
+	if err := write(ctx, conn, encode(map[string]any{"t": "hello", "canDraw": canDraw})); err != nil {
+		return
+	}
+	c := NewClient(me.ID, me.Since)
+	leave, ok := h.Join(board, c)
+	if !ok {
+		_ = conn.Close(closeFull, "too many people")
+		return
+	}
+	defer h.Show(board, Here{Type: "gone", ID: me.ID})
+	defer leave()
+
+	go func() {
+		defer cancel()
+		ping := time.NewTicker(20 * time.Second)
+		defer ping.Stop()
+		for {
+			select {
+			case <-ctx.Done():
+				return
+			case <-ping.C:
+				wait, stop := context.WithTimeout(ctx, 10*time.Second)
+				err := conn.Ping(wait)
+				stop()
+				if err != nil {
+					return
+				}
+			case msg, ok := <-c.Out:
+				if !ok {
+					_ = conn.Close(websocket.StatusTryAgainLater, "connect again")
+					return
+				}
+				if write(ctx, conn, msg) != nil {
+					return
+				}
+			}
+		}
+	}()
+
+	budget := newBudget(400, 4000)
+	for {
+		_, data, err := conn.Read(ctx)
+		if err != nil {
+			return
+		}
+		var in struct {
+			Type    string   `json:"t"`
+			Changes []Change `json:"changes"`
+			Here
+		}
+		if json.Unmarshal(data, &in) != nil {
+			_ = conn.Close(closeBroken, "bad message")
+			return
+		}
+		switch in.Type {
+		case "changes":
+			if !canDraw || len(in.Changes) == 0 {
+				continue
+			}
+			if len(in.Changes) > 500 {
+				_ = conn.Close(closeBroken, "too many changes at once")
+				return
+			}
+			if !budget.wait(ctx, len(in.Changes)) {
+				return
+			}
+			if err := h.Draw(ctx, board, me.Name, in.Changes); err != nil {
+				switch {
+				case errors.Is(err, ErrInvalid):
+					_ = conn.Close(closeBroken, "bad change")
+				case errors.Is(err, ErrFull):
+					_ = conn.Close(closeFull, "the board is full")
+				default:
+					if ctx.Err() == nil {
+						slog.Error("save changes", "err", err)
+					}
+				}
+				return // not confirmed: the client keeps the changes and sends them again
+			}
+		case "here":
+			if !number(in.X) || !number(in.Y) || len(in.Draft) > maxPropSize || !validDraft(in.Draft) || !canDraw && in.Draft != nil {
+				continue
+			}
+			if !budget.wait(ctx, 1) {
+				return
+			}
+			tool := in.Tool
+			if !name.MatchString(tool) {
+				tool = ""
+			}
+			h.Show(board, Here{Type: "here", ID: me.ID, Name: me.Name, Hue: me.Hue, X: in.X, Y: in.Y, Tool: tool, Draft: in.Draft})
+		}
+	}
+}
+
+func validDraft(raw json.RawMessage) bool {
+	if raw == nil || string(raw) == "null" {
+		return true
+	}
+	var set map[string]json.RawMessage
+	return json.Unmarshal(raw, &set) == nil && Change{Actor: "x", Clock: 1, Shape: "x", Set: set}.validate() == nil
+}
+
+func cleanName(s string) string {
+	s = strings.TrimSpace(strings.Map(func(r rune) rune {
+		if r < ' ' {
+			return -1
+		}
+		return r
+	}, s))
+	if s == "" || !utf8.ValidString(s) {
+		return "Гость"
+	}
+	if runes := []rune(s); len(runes) > 24 {
+		s = string(runes[:24])
+	}
+	return s
+}
+
+func write(ctx context.Context, conn *websocket.Conn, data []byte) error {
+	ctx, cancel := context.WithTimeout(ctx, 10*time.Second)
+	defer cancel()
+	return conn.Write(ctx, websocket.MessageText, data)
+}
+
+// budget slows down a client that sends too much instead of dropping its work.
+type budget struct {
+	rate, size, left float64
+	last             time.Time
+}
+
+func newBudget(rate, size float64) *budget {
+	return &budget{rate: rate, size: size, left: size, last: time.Now()}
+}
+
+func (b *budget) wait(ctx context.Context, n int) bool {
+	now := time.Now()
+	b.left = min(b.size, b.left+now.Sub(b.last).Seconds()*b.rate) - float64(n)
+	b.last = now
+	if b.left >= 0 {
+		return true
+	}
+	select {
+	case <-ctx.Done():
+		return false
+	case <-time.After(time.Duration(-b.left / b.rate * float64(time.Second))):
+		return true
+	}
+}
