@@ -1,0 +1,314 @@
+package board
+
+import (
+	"context"
+	"encoding/json"
+	"errors"
+	"fmt"
+	"math/rand/v2"
+	"net/http"
+	"net/http/httptest"
+	"os"
+	"reflect"
+	"strings"
+	"sync"
+	"testing"
+	"time"
+
+	"github.com/coder/websocket"
+	"github.com/nats-io/nats.go"
+
+	"doska/server/internal/pg/pgtest"
+)
+
+func change(actor string, clock int64, shape, set string) Change {
+	c := Change{Actor: actor, Clock: clock, Shape: shape}
+	if err := json.Unmarshal([]byte(set), &c.Set); err != nil {
+		panic(err)
+	}
+	return c
+}
+
+func newBoard(t *testing.T) (s *Store, id, key string) {
+	t.Helper()
+	t.Parallel()
+	s = NewStore(pgtest.New(t, Migrations))
+	id, key, err := s.Create(t.Context())
+	if err != nil {
+		t.Fatal(err)
+	}
+	return s, id, key
+}
+
+func values(t *testing.T, s *Store, id string) map[string]map[string]any {
+	t.Helper()
+	st, err := s.State(t.Context(), id)
+	if err != nil {
+		t.Fatal(err)
+	}
+	out := map[string]map[string]any{}
+	for _, r := range st.Values {
+		if out[r.Shape] == nil {
+			out[r.Shape] = map[string]any{}
+		}
+		var v any
+		_ = json.Unmarshal(r.Value, &v)
+		out[r.Shape][r.Prop] = v
+	}
+	return out
+}
+
+// The same file checks the browser code: web/src/doc.test.ts.
+func TestMergeInAnyOrder(t *testing.T) {
+	s, _, _ := newBoard(t)
+	data, err := os.ReadFile("../../../testdata/merge.json")
+	if err != nil {
+		t.Fatal(err)
+	}
+	var cases []struct {
+		Changes []Change
+		Result  map[string]map[string]any
+	}
+	if err := json.Unmarshal(data, &cases); err != nil {
+		t.Fatal(err)
+	}
+	for i, c := range cases {
+		for range 4 {
+			id, _, err := s.Create(t.Context())
+			if err != nil {
+				t.Fatal(err)
+			}
+			rand.Shuffle(len(c.Changes), func(a, b int) { c.Changes[a], c.Changes[b] = c.Changes[b], c.Changes[a] })
+			half := len(c.Changes) / 2
+			for _, part := range [][]Change{c.Changes[:half+2], c.Changes[half:]} { // two are sent twice
+				if _, err := s.Apply(t.Context(), id, "me", part); err != nil {
+					t.Fatal(err)
+				}
+			}
+			if got := values(t, s, id); !reflect.DeepEqual(got, c.Result) {
+				t.Fatalf("case %d:\n got %v\nwant %v", i, got, c.Result)
+			}
+		}
+	}
+}
+
+func TestNumbersHaveNoGaps(t *testing.T) {
+	s, id, _ := newBoard(t)
+	var wg sync.WaitGroup
+	for a := range 8 {
+		wg.Go(func() {
+			for i := range int64(20) {
+				c := change(fmt.Sprint("a", a), i+1, "s", `{"x":1}`)
+				for range 2 { // every change is repeated, as after a lost answer
+					if _, err := s.Apply(t.Context(), id, "me", []Change{c}); err != nil {
+						t.Error(err)
+					}
+				}
+			}
+		})
+	}
+	wg.Wait()
+	list, err := s.Since(t.Context(), id, 0, 1000, 1000)
+	if err != nil || len(list) != 160 {
+		t.Fatalf("%d changes, %v", len(list), err)
+	}
+	for i, c := range list {
+		if c.Seq != int64(i+1) {
+			t.Fatalf("change %d has number %d", i+1, c.Seq)
+		}
+	}
+}
+
+func TestBadChangesAreRefused(t *testing.T) {
+	s, id, _ := newBoard(t)
+	for name, c := range map[string]Change{
+		"unknown property": change("a", 1, "s", `{"onclick":"x"}`),
+		"wrong type":       change("a", 1, "s", `{"x":"1"}`),
+		"huge number":      change("a", 1, "s", `{"x":1e300}`),
+		"wrong kind":       change("a", 1, "s", `{"kind":"script"}`),
+		"odd points":       change("a", 1, "s", `{"points":[1,2,3]}`),
+		"null":             change("a", 1, "s", `{"text":null}`),
+		"empty":            change("a", 1, "s", `{}`),
+		"bad shape id":     change("a", 1, "../x", `{"x":1}`),
+		"future clock":     change("a", 5_000_000, "s", `{"x":1}`),
+	} {
+		good := change("b", 1, "s", `{"y":1}`)
+		if _, err := s.Apply(t.Context(), id, "me", []Change{good, c}); !errors.Is(err, ErrInvalid) {
+			t.Errorf("%s: %v", name, err)
+		}
+	}
+	if got := values(t, s, id); len(got) != 0 {
+		t.Errorf("a refused message left traces: %v", got)
+	}
+}
+
+// --- whole servers
+
+type person struct {
+	t    *testing.T
+	conn *websocket.Conn
+	seen map[string]map[string]any
+	seq  int64
+}
+
+func startServer(t *testing.T, s *Store) string {
+	t.Helper()
+	url := os.Getenv("TEST_NATS_URL")
+	if url == "" {
+		t.Skip("TEST_NATS_URL is not set")
+	}
+	bus, err := nats.Connect(url)
+	if err != nil {
+		t.Fatal(err)
+	}
+	ctx, cancel := context.WithCancel(context.Background())
+	hub := NewHub(ctx, s, bus)
+	srv := httptest.NewServer(Handler(hub, NewBots(hub)))
+	t.Cleanup(func() { cancel(); hub.Wait(); srv.Close(); bus.Close() })
+	return srv.URL
+}
+
+func connect(t *testing.T, url, board, key string, since int64) *person {
+	t.Helper()
+	conn, _, err := websocket.Dial(t.Context(), url+"/api/boards/"+board+"/live", nil)
+	if err != nil {
+		t.Fatal(err)
+	}
+	conn.SetReadLimit(-1)
+	t.Cleanup(func() { conn.CloseNow() })
+	p := &person{t: t, conn: conn, seq: since}
+	p.send(map[string]any{"key": key, "since": since, "id": "me", "name": "Аня"})
+	p.until("ready")
+	return p
+}
+
+func (p *person) send(v any) {
+	p.t.Helper()
+	if err := p.conn.Write(p.t.Context(), websocket.MessageText, encode(v)); err != nil {
+		p.t.Fatal(err)
+	}
+}
+
+type message struct {
+	T       string
+	CanDraw bool
+	State   State
+	Changes []Change
+	Name    string
+}
+
+func (p *person) until(kind string) message {
+	p.t.Helper()
+	ctx, cancel := context.WithTimeout(p.t.Context(), 8*time.Second)
+	defer cancel()
+	for {
+		_, data, err := p.conn.Read(ctx)
+		if err != nil {
+			p.t.Fatalf("waiting for %s: %v", kind, err)
+		}
+		var m message
+		if err := json.Unmarshal(data, &m); err != nil {
+			p.t.Fatal(err)
+		}
+		if m.T == "state" {
+			p.seq = m.State.Seq
+		}
+		for _, c := range m.Changes {
+			if c.Seq != p.seq+1 {
+				p.t.Fatalf("change %d came after %d", c.Seq, p.seq)
+			}
+			p.seq = c.Seq
+		}
+		if m.T == kind {
+			return m
+		}
+	}
+}
+
+func TestPeopleOnDifferentServers(t *testing.T) {
+	s, id, key := newBoard(t)
+	one, two := startServer(t, s), startServer(t, s)
+	ann, bob := connect(t, one, id, key, 0), connect(t, two, id, key, 0)
+	ann.send(map[string]any{"t": "changes", "changes": []Change{change("ann", 1, "s", `{"x":5}`)}})
+	for _, p := range []*person{ann, bob} { // the author gets it too: this is the confirmation
+		if m := p.until("changes"); m.Changes[0].Author != "Аня" || m.Changes[0].Actor != "ann" {
+			t.Errorf("got %+v", m)
+		}
+	}
+	bob.send(map[string]any{"t": "here", "x": 1, "y": 2})
+	if m := ann.until("here"); m.Name != "Аня" {
+		t.Errorf("got %+v", m)
+	}
+	// Bob goes offline, the board lives on, then he catches up.
+	bob.conn.CloseNow()
+	for i := range int64(5) {
+		ann.send(map[string]any{"t": "changes", "changes": []Change{change("ann", i+2, "s", `{"x":6}`)}})
+	}
+	for ann.seq < 6 {
+		ann.until("changes")
+	}
+	if bob = connect(t, two, id, key, bob.seq); bob.seq != 6 {
+		t.Errorf("caught up to %d, want 6", bob.seq)
+	}
+}
+
+func TestManyPeopleSeeEverythingInOrder(t *testing.T) {
+	s, id, key := newBoard(t)
+	urls := []string{startServer(t, s), startServer(t, s)}
+	people := make([]*person, 6)
+	for i := range people {
+		people[i] = connect(t, urls[i%2], id, key, 0)
+	}
+	var wg sync.WaitGroup
+	for i, p := range people {
+		wg.Go(func() {
+			for n := range int64(30) {
+				p.send(map[string]any{"t": "changes", "changes": []Change{change(fmt.Sprint("p", i), n+1, "s", `{"x":1}`)}})
+			}
+		})
+	}
+	wg.Wait()
+	for _, p := range people {
+		wg.Go(func() {
+			for p.seq < 180 {
+				p.until("changes") // fails on a gap or a repeat
+			}
+		})
+	}
+	wg.Wait()
+}
+
+func TestWatchingOnly(t *testing.T) {
+	s, id, _ := newBoard(t)
+	url := startServer(t, s)
+	p := connect(t, url, id, "wrong", 0)
+	p.send(map[string]any{"t": "changes", "changes": []Change{change("a", 1, "s", `{"x":5}`)}})
+	p.send(map[string]any{"t": "here", "x": 1, "y": 2})
+	p.until("here") // the change was before it, so it has been handled by now
+	if got := values(t, s, id); len(got) != 0 {
+		t.Errorf("somebody without a key has drawn %v", got)
+	}
+	resp, err := http.Post(url+"/api/boards/"+id+"/guests", "application/json", strings.NewReader(`{"key":"x"}`))
+	if err != nil || resp.StatusCode != 403 {
+		t.Errorf("guests without a key: %v %v", resp.StatusCode, err)
+	}
+}
+
+func TestGuestsDraw(t *testing.T) {
+	s, id, key := newBoard(t)
+	url := startServer(t, s)
+	p := connect(t, url, id, key, 0)
+	invite := func() int {
+		resp, err := http.Post(url+"/api/boards/"+id+"/guests", "application/json", strings.NewReader(`{"key":"`+key+`","x":0,"y":0}`))
+		if err != nil {
+			t.Fatal(err)
+		}
+		return resp.StatusCode
+	}
+	if a, b := invite(), invite(); a != 202 || b != 409 {
+		t.Errorf("invited: %d, then %d", a, b)
+	}
+	for p.seq < 3 {
+		p.until("changes")
+	}
+}
