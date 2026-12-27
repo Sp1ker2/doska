@@ -1,0 +1,42 @@
+name: doska
+
+services:
+  postgres:
+    image: postgres:17-alpine
+    environment:
+      POSTGRES_DB: doska
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:?run ./setup.sh first}
+    volumes: [pgdata:/var/lib/postgresql/data]
+    healthcheck: { test: pg_isready -h 127.0.0.1 -U postgres, interval: 2s, retries: 30 }
+    restart: unless-stopped
+
+  nats: # copies of the server tell each other about changes
+    image: nats:2.11-alpine
+    command: -m 8222
+    healthcheck: { test: wget -qO- http://127.0.0.1:8222/healthz, interval: 2s, retries: 30 }
+    restart: unless-stopped
+
+  server:
+    build: server
+    image: doska-server
+    environment:
+      DATABASE_URL: postgres://postgres:${POSTGRES_PASSWORD}@postgres:5432/doska
+    deploy: { replicas: 2 } # people on one board may be connected to different ones
+    depends_on:
+      postgres: { condition: service_healthy }
+      nats: { condition: service_healthy }
+    healthcheck: { test: wget -qO- http://127.0.0.1:8000/healthz, interval: 2s, retries: 30 }
+    stop_grace_period: 15s
+    restart: unless-stopped
+
+  site:
+    build: { context: ., dockerfile: deploy/site.Dockerfile }
+    image: doska-site
+    ports: ["${LISTEN:-127.0.0.1:8100}:80"]
+    depends_on:
+      server: { condition: service_healthy }
+    healthcheck: { test: wget -qO- http://127.0.0.1/, interval: 3s, retries: 20 }
+    restart: unless-stopped
+
+volumes:
+  pgdata:
