@@ -27,7 +27,7 @@ const texts = async (page: Page, url: string) => (await shapes(page, url)).map((
 async function other(browser: Browser, url: string) {
   const page = await (await browser.newContext()).newPage()
   await page.goto(url)
-  await expect(page.getByRole('status')).toHaveText('Сохранено')
+  await expect(page.getByRole('status')).toHaveText(/Сохранено|Только просмотр/)
   return page
 }
 /** How many pixels of the picture are not the empty board. */
@@ -102,6 +102,41 @@ test('a link without the key only shows', async ({ page, browser }) => {
   await drag(viewer, 'r', [300, 250], [500, 380])
   await viewer.waitForTimeout(500)
   expect(await shapes(page, url)).toHaveLength(1)
+})
+
+test('the owner changes the link: the old one only shows, and nothing drawn is lost', async ({ page, browser }) => {
+  const url = await newBoard(page)
+  const friend = await other(browser, url)
+  await drag(friend, 'r', [300, 250], [500, 380])
+  await friend.keyboard.press('Escape')
+  await expect.poll(async () => (await shapes(page, url)).length).toBe(1)
+  await friend.getByRole('button', { name: 'Поделиться' }).click()
+  await expect(friend.getByRole('button', { name: 'Сменить ссылку' })).toHaveCount(0) // a guest cannot lock out the owner
+  await friend.getByRole('button', { name: 'Закрыть', exact: true }).click()
+  await friend.context().setOffline(true)
+  await friend.evaluate(() => dispatchEvent(new Event('offline')))
+  await drag(friend, 'o', [600, 250], [760, 380])
+  await friend.keyboard.press('Escape')
+
+  await page.getByRole('button', { name: 'Поделиться' }).click()
+  await page.getByRole('button', { name: 'Сменить ссылку для рисования' }).click()
+  await page.getByRole('button', { name: 'Сменить ссылку' }).click()
+  await expect(page.getByText('Готово: старая ссылка')).toBeVisible()
+  const fresh = await page.getByLabel('Рисовать вместе').inputValue()
+  expect(fresh).not.toBe(url)
+  expect(page.url()).toBe(fresh)
+  await page.getByRole('button', { name: 'Закрыть', exact: true }).click()
+  await drag(page, 'n', [300, 450], [420, 560]) // the owner goes on
+  await page.keyboard.press('Escape')
+  await expect.poll(async () => (await shapes(page, url)).length).toBe(2)
+
+  await friend.context().setOffline(false)
+  await expect(friend.getByText('откройте новую ссылку')).toBeVisible({ timeout: 20_000 })
+  await expect(friend.getByRole('toolbar')).toHaveCount(0)
+  expect(await shapes(page, url)).toHaveLength(2)
+  await friend.goto(fresh) // the same page with another key
+  await expect(friend.getByRole('toolbar')).toBeVisible()
+  await expect.poll(async () => (await shapes(page, url)).length).toBe(3)
 })
 
 test('guests draw, and time goes back', async ({ page }) => {

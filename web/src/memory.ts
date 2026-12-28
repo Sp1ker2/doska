@@ -30,5 +30,11 @@ export function remember(id: string, key: string) {
   // A link for watching must not make us forget the key that we have.
   write('doska-boards', [{ id, key: key || old?.key || '', at: Date.now() }, ...visited().filter((b) => b.id !== id)].slice(0, 12))
 }
-export const forget = (id: string) => write('doska-boards', visited().filter((b) => b.id !== id))
+export function forget(id: string) {
+  write('doska-boards', visited().filter((b) => b.id !== id))
+  write(`doska-owner:${id}`, null)
+}
+/** The right to change the key. It is never in a link, and it is not in the list, which forgets old boards. */
+export const owner = (id: string) => read(`doska-owner:${id}`, '')
+export const own = (id: string, secret: string) => write(`doska-owner:${id}`, secret)
 export const link = (id: string, key = '') => `/b/${id}${key && `#${key}`}`

@@ -45,6 +45,7 @@ export class Sync {
   private sent = new Set<string>()
   private socket?: WebSocket
   private ready = false
+  private allowed = true // to draw; until the server says otherwise
   private retries = 0
   private timers = new Map<string, ReturnType<typeof setTimeout>>()
   private closed = false
@@ -98,6 +99,13 @@ export class Sync {
   rename(me: { name: string; hue: number }) {
     this.me = me
     this.socket?.close() // the name is given once, when connecting
+  }
+
+  /** The key was changed here, or a link with a new one was opened. */
+  useKey(key: string) {
+    this.key = key
+    this.socket?.close()
+    this.reconnectNow()
   }
 
   private later(name: string, ms: number, action: () => void) {
@@ -157,6 +165,7 @@ export class Sync {
   private receive(m: Message) {
     switch (m.t) {
       case 'hello':
+        this.allowed = m.canDraw
         this.on.canDraw(m.canDraw)
         break
       case 'state':
@@ -205,6 +214,8 @@ export class Sync {
       this.on.status(this.socket?.readyState === WebSocket.CONNECTING ? 'connecting' : 'offline', this.queue.length)
       return
     }
+    // Without the right to draw, changes wait here for a new link.
+    if (!this.allowed) return
     const waiting = this.queue.filter((c) => this.sent.has(id(c)))
     const fresh = squash(this.queue.filter((c) => !this.sent.has(id(c))))
     this.queue = [...waiting, ...fresh]

@@ -1,7 +1,7 @@
 <script setup lang="ts">
 import { onBeforeUnmount, onMounted, ref, useTemplateRef } from 'vue'
 import { drawBoard, drawPointer, drawShape } from '../board/draw'
-import { link, remember, visited } from '../memory'
+import { link, own, remember, visited } from '../memory'
 import { story, STORY_SECONDS } from '../story'
 import { dark, look, toggleTheme } from '../theme'
 import Icon from './Icon.vue'
@@ -18,8 +18,9 @@ async function create() {
   try {
     const answer = await fetch('/api/boards', { method: 'POST' })
     if (!answer.ok) throw new Error()
-    const { id, key } = await answer.json()
+    const { id, key, owner } = await answer.json()
     remember(id, key)
+    own(id, owner)
     location.href = link(id, key)
   } catch {
     busy.value = false

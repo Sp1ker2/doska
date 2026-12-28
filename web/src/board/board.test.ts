@@ -179,6 +179,24 @@ test('work without a connection survives closing the page', async () => {
   after.sync.close()
 })
 
+test('without the right to draw changes wait for a new link', async () => {
+  const { sync, status, socket } = await opened('b4')
+  socket().open()
+  socket().say({ t: 'hello', canDraw: false })
+  sync.change('s', { kind: 'rect', x: 1 })
+  await wait(80)
+  expect(socket().changes()).toEqual([])
+  sync.useKey('new')
+  expect(FakeSocket.all).toHaveLength(2) // at once, and only one connection
+  socket().open()
+  expect(socket().sent[0]).toMatchObject({ key: 'new' })
+  expect(socket().changes()).toHaveLength(1)
+  expect(status).toHaveBeenLastCalledWith('online', 1)
+  await wait(700)
+  expect(FakeSocket.all).toHaveLength(2)
+  sync.close()
+})
+
 test('a refusal is final, a lost connection is not', async () => {
   const { sync, status, socket } = await opened('b3')
   socket().drop(4404)

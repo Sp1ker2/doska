@@ -6,7 +6,7 @@ import { bounds } from '../board/geometry'
 import { Editor, type Tool } from '../board/editor'
 import { History } from '../board/history'
 import { Sync, type Status } from '../board/sync'
-import { forget, link, me, remember, visited } from '../memory'
+import { forget, link, me, owner, remember, visited } from '../memory'
 import { dark, look, toggleTheme } from '../theme'
 import Icon from './Icon.vue'
 import TimeMachine from './TimeMachine.vue'
@@ -14,7 +14,7 @@ import Tray from './Tray.vue'
 
 const props = defineProps<{ id: string }>()
 // The key is after "#", so browsers never send it in an address.
-const key = location.hash.slice(1) || visited().find((b) => b.id === props.id)?.key || ''
+const key = ref(location.hash.slice(1) || visited().find((b) => b.id === props.id)?.key || '')
 
 const canvas = useTemplateRef('canvas')
 const input = useTemplateRef('input')
@@ -34,7 +34,7 @@ const copied = ref('')
 
 let editor: Editor
 let placed = false
-const sync = new Sync(props.id, key, { ...me }, {
+const sync = new Sync(props.id, key.value, { ...me }, {
   changed: () => {
     if (!placed && sync.doc.list().length) {
       placed = true
@@ -47,7 +47,7 @@ const sync = new Sync(props.id, key, { ...me }, {
   canDraw: (yes) => {
     canDraw.value = editor.canDraw = yes
     known.value = true
-    if (yes || visited().some((b) => b.id === props.id)) remember(props.id, yes ? key : '')
+    if (yes || visited().some((b) => b.id === props.id)) remember(props.id, yes ? key.value : '')
   },
   here: (p) => editor.meet(p),
   gone: (id) => editor.part(id),
@@ -71,13 +71,14 @@ onMounted(async () => {
     }, here: (at) => sync.here(at), updated: update, edit,
   }, look.value)
   // Known before the answer of the server, so one can draw without a connection.
-  canDraw.value = editor.canDraw = !!key
+  canDraw.value = editor.canDraw = !!key.value
   await sync.start()
   if (import.meta.env.DEV) Object.assign(window, { editor, sync })
 })
 const beat = setInterval(() => editor?.beat(), 5000)
 onBeforeUnmount(() => {
   clearInterval(beat)
+  removeEventListener('hashchange', newLink)
   editor.destroy()
   sync.close()
 })
@@ -138,7 +139,7 @@ async function inviteGuests() {
   // To the right of everything that is already there.
   const place = box ? { x: box.x + box.w + 160, y: box.y } : { x: x + Math.max(60, w / 2 - 480), y: y + 90 }
   try {
-    const answer = await fetch(`/api/boards/${props.id}/guests`, { method: 'POST', body: JSON.stringify({ key, X: Math.round(place.x), Y: Math.round(place.y) }) })
+    const answer = await fetch(`/api/boards/${props.id}/guests`, { method: 'POST', body: JSON.stringify({ key: key.value, X: Math.round(place.x), Y: Math.round(place.y) }) })
     if (answer.status === 409) notice.value = 'Гости уже рисуют'
     else if (!answer.ok) throw new Error()
     else {
@@ -180,9 +181,33 @@ async function savePicture() {
   setTimeout(() => URL.revokeObjectURL(a.href), 1000)
 }
 const links = computed(() => [
-  { name: 'Рисовать вместе', url: location.origin + link(props.id, key) },
+  { name: 'Рисовать вместе', url: location.origin + link(props.id, key.value) },
   { name: 'Только смотреть', url: location.origin + link(props.id) },
-].slice(canDraw.value && key ? 0 : 1))
+].slice(canDraw.value && key.value ? 0 : 1))
+// Only whoever made the board, and only in the browser where it was made.
+const secret = owner(props.id)
+const change = ref<'' | 'ask' | 'busy' | 'done' | 'failed'>('')
+async function changeKey() {
+  change.value = 'busy'
+  try {
+    const answer = await fetch(`/api/boards/${props.id}/key`, { method: 'POST', body: JSON.stringify({ owner: secret }) })
+    if (!answer.ok) throw new Error()
+    key.value = (await answer.json()).key
+    remember(props.id, key.value)
+    window.history.replaceState(null, '', link(props.id, key.value))
+    sync.useKey(key.value)
+    change.value = 'done'
+  } catch {
+    change.value = 'failed'
+  }
+}
+/** A new link to the board that is already open: the browser does not load the page again. */
+function newLink() {
+  if (!location.hash.slice(1)) return
+  key.value = location.hash.slice(1)
+  sync.useKey(key.value)
+}
+addEventListener('hashchange', newLink)
 async function copy(url: string) {
   try {
     await navigator.clipboard.writeText(url)
@@ -197,6 +222,7 @@ function renamed(e: Event) {
 }
 
 const statusText = computed(() => {
+  if (known.value && !canDraw.value && status.value === 'online') return unsent.value ? 'Не отправлено' : 'Только просмотр'
   switch (status.value) {
     case 'online': return unsent.value ? 'Сохраняем…' : 'Сохранено'
     case 'connecting': return 'Соединяемся…'
@@ -252,7 +278,7 @@ watch(status, (s) => s === 'missing' && forget(props.id))
       <Tray v-if="canDraw" v-bind="ui" @tool="editor.setTool($event)" @color="editor.style({ color: $event })" @size="editor.style({ size: $event })"
         @fill="editor.style({ filled: !ui.filled })" @undo="editor.undo.undo(), update()" @redo="editor.undo.redo(), update()"
         @remove="editor.remove()" @copy="editor.duplicate()" @raise="editor.reorder($event)" />
-      <p v-else-if="known" class="watching">Вы смотрите. Чтобы рисовать, нужна другая ссылка.</p>
+      <p v-else-if="known" class="watching">{{ unsent ? 'Ссылку для рисования сменили. Последние правки видны только вам: откройте новую ссылку, и они отправятся.' : 'Вы смотрите. Чтобы рисовать, нужна другая ссылка.' }}</p>
       <div class="corner">
         <button v-if="canDraw && !ui.empty" type="button" class="quiet" @click="inviteGuests">Позвать гостей</button>
         <button type="button" class="quiet zoom" title="Показать всё (Ctrl+0)" @click="editor.fit()">{{ ui.zoom }}%</button>
@@ -260,12 +286,24 @@ watch(status, (s) => s === 'missing' && forget(props.id))
     </template>
     <p v-if="notice" class="notice" role="alert">{{ notice }}</p>
 
-    <dialog ref="share" @click.self="share!.close()" @close="copied = ''">
+    <dialog ref="share" @click.self="share!.close()" @close="copied = change = ''">
       <h2>Поделиться доской</h2>
       <div v-for="l in links" :key="l.name" class="link">
         <label :for="l.name">{{ l.name }}</label>
         <input :id="l.name" readonly :value="l.url" @focus="($event.target as HTMLInputElement).select()" />
         <button type="button" class="primary" @click="copy(l.url)">{{ copied === l.url ? 'Готово' : 'Копировать' }}</button>
+      </div>
+      <div v-if="secret" class="access" aria-live="polite">
+        <template v-if="change === 'ask'">
+          <p>Все, у кого старая ссылка, смогут только смотреть. Рисунки останутся.</p>
+          <button type="button" class="primary" @click="changeKey">Сменить ссылку</button>
+          <button type="button" class="quiet" @click="change = ''">Отмена</button>
+        </template>
+        <p v-else-if="change === 'done'">Готово: старая ссылка больше не даёт рисовать. Новая стоит выше.</p>
+        <template v-else>
+          <p v-if="change === 'failed'" role="alert">Ссылка не сменилась. Проверьте связь и повторите.</p>
+          <button type="button" class="quiet" :disabled="change === 'busy'" @click="change = 'ask'">Сменить ссылку для рисования</button>
+        </template>
       </div>
       <div class="link">
         <label for="name">Как вас подписать</label>
@@ -311,13 +349,17 @@ header { position: absolute; inset: 0 0 auto; display: flex; justify-content: sp
 .corner { position: absolute; right: 12px; bottom: 16px; display: flex; pointer-events: none; }
 .zoom { min-width: 68px; font-variant-numeric: tabular-nums; }
 .watching, .notice { position: absolute; left: 50%; translate: -50% 0; padding: 10px 16px; border-radius: 8px; background: var(--ink); color: var(--board); }
-.watching { bottom: 24px; }
+.watching { bottom: 24px; width: max-content; max-width: min(560px, calc(100vw - 24px)); }
 .notice { top: 76px; }
 dialog h2 { font: 32px/1.1 Neucha, cursive; margin-bottom: 18px; }
 .link { display: grid; grid-template-columns: 1fr auto; gap: 6px 8px; margin-bottom: 18px; }
 .link label { grid-column: 1 / -1; font-size: 14px; color: var(--soft); }
 .link input { min-width: 0; padding: 11px 12px; border: 1px solid var(--soft); border-radius: 8px; background: var(--board); }
 .link button { min-width: 130px; }
+.access { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; margin: -4px 0 18px; }
+.access p { flex-basis: 100%; }
+.access > .quiet { text-align: left; }
+.access > .quiet:only-child, .access > p + .quiet:last-child { margin-left: -14px; }
 @media (min-width: 781px) { .narrow { display: none; } }
 @media (max-width: 1180px) { .corner { bottom: 100px; } }
 @media (max-width: 780px) {
