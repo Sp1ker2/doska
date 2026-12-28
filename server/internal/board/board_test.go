@@ -6,6 +6,7 @@ import (
 	"errors"
 	"fmt"
 	"math/rand/v2"
+	"io"
 	"net/http"
 	"net/http/httptest"
 	"os"
@@ -324,7 +325,9 @@ func TestAChangedKeyStopsTheOldLinkEverywhere(t *testing.T) {
 	one, two := startServer(t, s), startServer(t, s)
 	guest, viewer := connect(t, two, board.ID, board.Key, 0), connect(t, two, board.ID, "", 0)
 	changeKey := func(owner string) (status int, key string) {
-		resp, err := http.Post(one+"/api/boards/"+board.ID+"/key", "application/json", strings.NewReader(`{"owner":"`+owner+`"}`))
+		req, _ := http.NewRequest("POST", one+"/api/boards/"+board.ID+"/key", nil)
+		req.AddCookie(&http.Cookie{Name: "owner", Value: owner})
+		resp, err := http.DefaultClient.Do(req)
 		if err != nil {
 			t.Fatal(err)
 		}
@@ -365,6 +368,71 @@ func TestAChangedKeyStopsTheOldLinkEverywhere(t *testing.T) {
 	host := connect(t, one, board.ID, fresh, 0)
 	host.send(map[string]any{"t": "changes", "changes": []Change{change("b", 2, "s", `{"y":1}`)}})
 	viewer.until("changes") // those who only watch are not disturbed
+}
+
+func TestTheOwnersSecretIsOnlyInACookie(t *testing.T) {
+	s, _, _ := newBoard(t)
+	url := startServer(t, s)
+	post := func(path, body string) (*http.Response, string) {
+		req, _ := http.NewRequest("POST", url+path, strings.NewReader(body))
+		req.Header.Set("X-Forwarded-Proto", "https")
+		resp, err := http.DefaultClient.Do(req)
+		if err != nil {
+			t.Fatal(err)
+		}
+		defer resp.Body.Close()
+		text, _ := io.ReadAll(resp.Body)
+		return resp, string(text)
+	}
+	resp, body := post("/api/boards", "")
+	var board struct{ ID string }
+	if err := json.Unmarshal([]byte(body), &board); err != nil || resp.StatusCode != 201 {
+		t.Fatal(resp.Status, body)
+	}
+	path := "/api/boards/" + board.ID
+	safe := func(resp *http.Response) *http.Cookie {
+		if len(resp.Cookies()) != 1 {
+			t.Fatalf("cookies: %v", resp.Cookies())
+		}
+		c := resp.Cookies()[0]
+		if !c.HttpOnly || !c.Secure || c.SameSite != http.SameSiteStrictMode || c.Path != path || c.MaxAge <= 0 {
+			t.Errorf("a weak cookie: %v", c)
+		}
+		return c
+	}
+	owner := safe(resp)
+	if strings.Contains(body, owner.Value) || strings.Contains(body, "owner") {
+		t.Errorf("the secret is in the answer: %s", body)
+	}
+
+	// A browser of the first version changes its secret for the cookie.
+	if resp, _ := post(path+"/owner", `{"owner":"wrong"}`); resp.StatusCode != 403 || len(resp.Cookies()) != 0 {
+		t.Errorf("a wrong secret: %s", resp.Status)
+	}
+	resp, _ = post(path+"/owner", `{"owner":"`+owner.Value+`"}`)
+	if again := safe(resp); resp.StatusCode != 200 || again.Value != owner.Value {
+		t.Errorf("the secret was not taken: %s", resp.Status)
+	}
+
+	for _, c := range []struct {
+		value string
+		owner bool
+	}{{owner.Value, true}, {"wrong", false}} {
+		conn, _, err := websocket.Dial(t.Context(), "ws"+strings.TrimPrefix(url, "http")+path+"/live", &websocket.DialOptions{HTTPHeader: http.Header{"Cookie": {"owner=" + c.value}}})
+		if err != nil {
+			t.Fatal(err)
+		}
+		_ = conn.Write(t.Context(), websocket.MessageText, []byte(`{"id":"me","name":"me"}`))
+		_, data, err := conn.Read(t.Context())
+		var hello struct {
+			T     string
+			Owner bool
+		}
+		if err != nil || json.Unmarshal(data, &hello) != nil || hello.T != "hello" || hello.Owner != c.owner {
+			t.Errorf("hello: %s %v", data, err)
+		}
+		conn.CloseNow()
+	}
 }
 
 // Many draw while the key is changed: nothing is saved after the change.

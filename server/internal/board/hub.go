@@ -34,7 +34,11 @@ func NewHub(ctx context.Context, store *Store, bus *nats.Conn) *Hub {
 }
 
 // Wait returns when all rooms are closed; cancel the context first.
-func (h *Hub) Wait() { h.wg.Wait() }
+func (h *Hub) Wait() {
+	h.mu.Lock() // whoever is joining now is counted, and the next ones are refused
+	h.mu.Unlock()
+	h.wg.Wait()
+}
 
 type Client struct {
 	Since int64 // number of the last change this client has
@@ -63,6 +67,9 @@ type room struct {
 func (h *Hub) Join(board string, c *Client) (leave func(), ok bool) {
 	h.mu.Lock()
 	defer h.mu.Unlock()
+	if h.ctx.Err() != nil {
+		return nil, false
+	}
 	r := h.rooms[board]
 	if r == nil {
 		r = &room{hub: h, board: board, clients: map[*Client]bool{}, do: make(chan func(), 64), news: make(chan *nats.Msg, 4096)}

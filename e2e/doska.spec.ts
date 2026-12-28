@@ -104,6 +104,28 @@ test('a link without the key only shows', async ({ page, browser }) => {
   expect(await shapes(page, url)).toHaveLength(1)
 })
 
+test('the secret of the owner is out of reach of scripts, an old one is moved', async ({ page }) => {
+  const url = await newBoard(page)
+  const id = new URL(url).pathname.split('/').pop()!
+  const all = () => page.context().cookies(`${new URL(url).origin}/api/boards/${id}`)
+  const [cookie] = await all()
+  expect(cookie).toMatchObject({ name: 'owner', httpOnly: true, sameSite: 'Strict' })
+  expect(await page.evaluate(() => JSON.stringify(localStorage) + document.cookie)).not.toContain(cookie!.value)
+
+  // As the first version left it.
+  await page.context().clearCookies()
+  await page.evaluate(([key, value]) => localStorage.setItem(key!, JSON.stringify(value)), [`doska-owner:${id}`, cookie!.value])
+  await page.reload()
+  const change = page.getByRole('button', { name: 'Сменить ссылку для рисования' })
+  await page.getByRole('button', { name: 'Поделиться' }).click()
+  await expect(change).toBeVisible()
+  expect(await page.evaluate((id) => localStorage.getItem(`doska-owner:${id}`), id)).toBeNull()
+  await page.reload()
+  await page.getByRole('button', { name: 'Поделиться' }).click()
+  await expect(change).toBeVisible()
+  expect((await all())[0]!.httpOnly).toBe(true)
+})
+
 test('the owner changes the link: the old one only shows, and nothing drawn is lost', async ({ page, browser }) => {
   const url = await newBoard(page)
   const friend = await other(browser, url)

@@ -18,20 +18,39 @@ import (
 
 func Handler(h *Hub, bots *Bots) http.Handler {
 	mux := http.NewServeMux()
-	mux.Handle("POST /api/boards", web.Handler(func(r *http.Request) (int, any, error) {
-		board, err := h.store.Create(r.Context())
-		return 201, board, err
-	}))
+	mux.HandleFunc("POST /api/boards", func(w http.ResponseWriter, r *http.Request) {
+		web.Handler(func(r *http.Request) (int, any, error) {
+			board, err := h.store.Create(r.Context())
+			if err == nil {
+				giveOwner(w, r, board.ID, board.Owner)
+			}
+			return 201, board, err
+		}).ServeHTTP(w, r)
+	})
 	mux.Handle("POST /api/boards/{id}/key", web.Handler(func(r *http.Request) (int, any, error) {
-		var in struct {
-			Owner string `json:"owner"`
-		}
-		if err := web.Read(r, &in); err != nil {
-			return 0, nil, err
-		}
-		key, err := h.ChangeKey(r.Context(), r.PathValue("id"), in.Owner)
+		key, err := h.ChangeKey(r.Context(), r.PathValue("id"), ownerOf(r))
 		return 200, map[string]string{"key": key}, translate(err)
 	}))
+	// The first version kept the secret where scripts could read it. Such a
+	// browser brings it here once and gets the cookie instead.
+	mux.HandleFunc("POST /api/boards/{id}/owner", func(w http.ResponseWriter, r *http.Request) {
+		web.Handler(func(r *http.Request) (int, any, error) {
+			var in struct {
+				Owner string `json:"owner"`
+			}
+			if err := web.Read(r, &in); err != nil {
+				return 0, nil, err
+			}
+			yes, err := h.store.Owns(r.Context(), r.PathValue("id"), in.Owner)
+			if err == nil && !yes {
+				err = ErrReadOnly
+			}
+			if err == nil {
+				giveOwner(w, r, r.PathValue("id"), in.Owner)
+			}
+			return 200, struct{}{}, translate(err)
+		}).ServeHTTP(w, r)
+	})
 	mux.Handle("GET /api/boards/{id}/changes", web.Handler(func(r *http.Request) (int, any, error) {
 		after, err := strconv.ParseInt(r.URL.Query().Get("after"), 10, 64)
 		if err != nil || after < 0 {
@@ -73,6 +92,25 @@ func Handler(h *Hub, bots *Bots) http.Handler {
 		}
 	})
 	return http.NewCrossOriginProtection().Handler(mux) // other sites cannot act for our visitors
+}
+
+const ownerCookie = "owner"
+
+// giveOwner leaves the owner's secret in the browser. Scripts cannot read it,
+// other sites cannot use it, and it is sent only to its own board.
+func giveOwner(w http.ResponseWriter, r *http.Request, board, owner string) {
+	http.SetCookie(w, &http.Cookie{
+		Name: ownerCookie, Value: owner, Path: "/api/boards/" + board, MaxAge: 400 * 24 * 3600, // browsers keep no longer
+		HttpOnly: true, SameSite: http.SameSiteStrictMode, Secure: r.Header.Get("X-Forwarded-Proto") == "https",
+	})
+}
+
+func ownerOf(r *http.Request) string {
+	c, err := r.Cookie(ownerCookie)
+	if err != nil {
+		return ""
+	}
+	return c.Value
 }
 
 func translate(err error) error {
@@ -131,7 +169,12 @@ func (h *Hub) live(w http.ResponseWriter, r *http.Request) {
 		slog.Error("open board", "err", err)
 		return
 	}
-	if err := write(ctx, conn, encode(map[string]any{"t": "hello", "canDraw": canDraw})); err != nil {
+	owner, err := h.store.Owns(ctx, board, ownerOf(r))
+	if err != nil {
+		slog.Error("check the owner", "err", err)
+		return
+	}
+	if err := write(ctx, conn, encode(map[string]any{"t": "hello", "canDraw": canDraw, "owner": owner})); err != nil {
 		return
 	}
 	c := NewClient(me.ID, me.Since)
@@ -139,6 +182,10 @@ func (h *Hub) live(w http.ResponseWriter, r *http.Request) {
 		c.Key = hash(me.Key)
 	}
 	leave, ok := h.Join(board, c)
+	if !ok && h.ctx.Err() != nil {
+		_ = conn.Close(websocket.StatusTryAgainLater, "the server is stopping")
+		return
+	}
 	if !ok {
 		_ = conn.Close(closeFull, "too many people")
 		return

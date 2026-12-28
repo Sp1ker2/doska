@@ -32,9 +32,24 @@ export function remember(id: string, key: string) {
 }
 export function forget(id: string) {
   write('doska-boards', visited().filter((b) => b.id !== id))
-  write(`doska-owner:${id}`, null)
+  dropSecret(id)
 }
-/** The right to change the key. It is never in a link, and it is not in the list, which forgets old boards. */
-export const owner = (id: string) => read(`doska-owner:${id}`, '')
-export const own = (id: string, secret: string) => write(`doska-owner:${id}`, secret)
+/**
+ * The first version kept the owner's secret here, where any script could read
+ * it. Now it is in a cookie; the old one is changed for the cookie once.
+ */
+export async function moveSecret(id: string): Promise<boolean> {
+  const owner = read(`doska-owner:${id}`, '')
+  if (!owner) return false
+  const answer = await fetch(`/api/boards/${id}/owner`, { method: 'POST', body: JSON.stringify({ owner }) }).catch(() => null)
+  if (answer?.ok || answer?.status === 403) dropSecret(id) // without a connection we try the next time
+  return !!answer?.ok
+}
+function dropSecret(id: string) {
+  try {
+    localStorage.removeItem(`doska-owner:${id}`)
+  } catch {
+    // Storage is blocked: nothing was kept there.
+  }
+}
 export const link = (id: string, key = '') => `/b/${id}${key && `#${key}`}`

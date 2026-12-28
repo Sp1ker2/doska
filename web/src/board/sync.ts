@@ -15,13 +15,13 @@ export type Status = 'connecting' | 'online' | 'offline' | 'missing' | 'full' | 
 export interface SyncEvents {
   changed(): void
   status(status: Status, unsent: number): void
-  canDraw(yes: boolean): void
+  canDraw(yes: boolean, owner: boolean): void
   here(person: Person): void
   gone(id: string): void
 }
 
 type Message =
-  | { t: 'hello'; canDraw: boolean }
+  | { t: 'hello'; canDraw: boolean; owner: boolean }
   | { t: 'state'; state: State }
   | { t: 'changes'; changes: Change[] }
   | { t: 'seen'; ids: string[] }
@@ -166,7 +166,7 @@ export class Sync {
     switch (m.t) {
       case 'hello':
         this.allowed = m.canDraw
-        this.on.canDraw(m.canDraw)
+        this.on.canDraw(m.canDraw, m.owner)
         break
       case 'state':
         this.doc.load(m.state)

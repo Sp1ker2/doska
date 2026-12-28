@@ -6,7 +6,7 @@ import { bounds } from '../board/geometry'
 import { Editor, type Tool } from '../board/editor'
 import { History } from '../board/history'
 import { Sync, type Status } from '../board/sync'
-import { forget, link, me, owner, remember, visited } from '../memory'
+import { forget, link, me, moveSecret, remember, visited } from '../memory'
 import { dark, look, toggleTheme } from '../theme'
 import Icon from './Icon.vue'
 import TimeMachine from './TimeMachine.vue'
@@ -44,7 +44,8 @@ const sync = new Sync(props.id, key.value, { ...me }, {
     update()
   },
   status: (s, n) => ([status.value, unsent.value] = [s, n]),
-  canDraw: (yes) => {
+  canDraw: (yes, owner) => {
+    mine.value ||= owner
     canDraw.value = editor.canDraw = yes
     known.value = true
     if (yes || visited().some((b) => b.id === props.id)) remember(props.id, yes ? key.value : '')
@@ -72,6 +73,7 @@ onMounted(async () => {
   }, look.value)
   // Known before the answer of the server, so one can draw without a connection.
   canDraw.value = editor.canDraw = !!key.value
+  void moveSecret(props.id).then((yes) => (mine.value ||= yes))
   await sync.start()
   if (import.meta.env.DEV) Object.assign(window, { editor, sync })
 })
@@ -185,12 +187,12 @@ const links = computed(() => [
   { name: 'Только смотреть', url: location.origin + link(props.id) },
 ].slice(canDraw.value && key.value ? 0 : 1))
 // Only whoever made the board, and only in the browser where it was made.
-const secret = owner(props.id)
+const mine = ref(false)
 const change = ref<'' | 'ask' | 'busy' | 'done' | 'failed'>('')
 async function changeKey() {
   change.value = 'busy'
   try {
-    const answer = await fetch(`/api/boards/${props.id}/key`, { method: 'POST', body: JSON.stringify({ owner: secret }) })
+    const answer = await fetch(`/api/boards/${props.id}/key`, { method: 'POST' })
     if (!answer.ok) throw new Error()
     key.value = (await answer.json()).key
     remember(props.id, key.value)
@@ -293,7 +295,7 @@ watch(status, (s) => s === 'missing' && forget(props.id))
         <input :id="l.name" readonly :value="l.url" @focus="($event.target as HTMLInputElement).select()" />
         <button type="button" class="primary" @click="copy(l.url)">{{ copied === l.url ? 'Готово' : 'Копировать' }}</button>
       </div>
-      <div v-if="secret" class="access" aria-live="polite">
+      <div v-if="mine" class="access" aria-live="polite">
         <template v-if="change === 'ask'">
           <p>Все, у кого старая ссылка, смогут только смотреть. Рисунки останутся.</p>
           <button type="button" class="primary" @click="changeKey">Сменить ссылку</button>

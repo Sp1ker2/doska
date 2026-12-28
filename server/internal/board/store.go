@@ -61,7 +61,7 @@ func NewStore(db *pgxpool.Pool) *Store { return &Store{db} }
 type New struct {
 	ID    string `json:"id"`
 	Key   string `json:"key"`
-	Owner string `json:"owner"`
+	Owner string `json:"-"` // goes only into a cookie that scripts cannot read
 }
 
 func (s *Store) Create(ctx context.Context) (New, error) {
@@ -85,6 +85,15 @@ func (s *Store) ChangeKey(ctx context.Context, id, owner string) (key string, er
 		return "", ErrReadOnly
 	}
 	return key, nil
+}
+
+// Owns tells whether the secret is the one of the board's owner.
+func (s *Store) Owns(ctx context.Context, id, owner string) (yes bool, err error) {
+	if owner == "" {
+		return false, nil
+	}
+	err = s.db.QueryRow(ctx, `SELECT EXISTS (SELECT FROM boards WHERE id = $1 AND owner_hash = $2)`, id, hash(owner)).Scan(&yes)
+	return yes, err
 }
 
 func secret() string { return strings.ToLower(rand.Text()) }
