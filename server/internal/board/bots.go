@@ -4,6 +4,7 @@ import (
 	"context"
 	"crypto/rand"
 	"encoding/json"
+	"errors"
 	"log/slog"
 	"math"
 	"strings"
@@ -23,7 +24,7 @@ type Bots struct {
 func NewBots(h *Hub) *Bots { return &Bots{hub: h, busy: map[string]bool{}} }
 
 // Invite sends three guests to the board. They leave when they are done.
-func (b *Bots) Invite(board string, x, y float64) bool {
+func (b *Bots) Invite(board, key string, x, y float64) bool {
 	b.mu.Lock()
 	defer b.mu.Unlock()
 	if b.busy[board] || len(b.busy) >= 50 {
@@ -36,7 +37,7 @@ func (b *Bots) Invite(board string, x, y float64) bool {
 			defer b.mu.Unlock()
 			delete(b.busy, board)
 		}()
-		b.play(board, x, y)
+		b.play(board, key, x, y)
 	})
 	return true
 }
@@ -47,6 +48,7 @@ type guest struct {
 	bots  *Bots
 	ctx   context.Context
 	board string
+	key   string
 	id    string
 	name  string
 	hue   int
@@ -56,11 +58,11 @@ type guest struct {
 
 const frame = 45 * time.Millisecond
 
-func (b *Bots) play(board string, x, y float64) {
+func (b *Bots) play(board, key string, x, y float64) {
 	ctx, cancel := context.WithTimeout(b.hub.ctx, 90*time.Second)
 	defer cancel()
 	meet := func(name string, hue int, dx, dy, z float64) *guest {
-		return &guest{b, ctx, board, "guest-" + strings.ToLower(rand.Text()[:8]), name, hue, x + dx, y + dy, z}
+		return &guest{b, ctx, board, key, "guest-" + strings.ToLower(rand.Text()[:8]), name, hue, x + dx, y + dy, z}
 	}
 	engineer, artist, editor := meet("Инженер Мила", 205, -60, 300, 1e6), meet("Художник Лев", 20, 900, -60, 2e6), meet("Редактор Ян", 130, 400, 560, 3e6)
 
@@ -250,9 +252,9 @@ func (g *guest) change(shape string, s set) {
 	h := g.bots.hub
 	clock, err := h.store.Clock(g.ctx, g.board)
 	if err == nil {
-		_, err = h.Draw(g.ctx, g.board, g.name, []Change{{Actor: g.id, Clock: clock + 1, Shape: shape, Set: values}})
+		_, err = h.Draw(g.ctx, g.board, g.key, g.name, []Change{{Actor: g.id, Clock: clock + 1, Shape: shape, Set: values}})
 	}
-	if err != nil && g.ctx.Err() == nil {
+	if err != nil && g.ctx.Err() == nil && !errors.Is(err, ErrReadOnly) {
 		slog.Error("guest", "err", err)
 	}
 }

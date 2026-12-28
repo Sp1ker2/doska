@@ -33,11 +33,11 @@ func newBoard(t *testing.T) (s *Store, id, key string) {
 	t.Helper()
 	t.Parallel()
 	s = NewStore(pgtest.New(t, Migrations))
-	id, key, err := s.Create(t.Context())
+	board, err := s.Create(t.Context())
 	if err != nil {
 		t.Fatal(err)
 	}
-	return s, id, key
+	return s, board.ID, board.Key
 }
 
 func values(t *testing.T, s *Store, id string) map[string]map[string]any {
@@ -74,18 +74,18 @@ func TestMergeInAnyOrder(t *testing.T) {
 	}
 	for i, c := range cases {
 		for range 4 {
-			id, _, err := s.Create(t.Context())
+			board, err := s.Create(t.Context())
 			if err != nil {
 				t.Fatal(err)
 			}
 			rand.Shuffle(len(c.Changes), func(a, b int) { c.Changes[a], c.Changes[b] = c.Changes[b], c.Changes[a] })
 			half := len(c.Changes) / 2
 			for _, part := range [][]Change{c.Changes[:half+2], c.Changes[half:]} { // two are sent twice
-				if _, err := s.Apply(t.Context(), id, "me", part); err != nil {
+				if _, err := s.Apply(t.Context(), board.ID, board.Key, "me", part); err != nil {
 					t.Fatal(err)
 				}
 			}
-			if got := values(t, s, id); !reflect.DeepEqual(got, c.Result) {
+			if got := values(t, s, board.ID); !reflect.DeepEqual(got, c.Result) {
 				t.Fatalf("case %d:\n got %v\nwant %v", i, got, c.Result)
 			}
 		}
@@ -93,14 +93,14 @@ func TestMergeInAnyOrder(t *testing.T) {
 }
 
 func TestNumbersHaveNoGaps(t *testing.T) {
-	s, id, _ := newBoard(t)
+	s, id, key := newBoard(t)
 	var wg sync.WaitGroup
 	for a := range 8 {
 		wg.Go(func() {
 			for i := range int64(20) {
 				c := change(fmt.Sprint("a", a), i+1, "s", `{"x":1}`)
 				for range 2 { // every change is repeated, as after a lost answer
-					if _, err := s.Apply(t.Context(), id, "me", []Change{c}); err != nil {
+					if _, err := s.Apply(t.Context(), id, key, "me", []Change{c}); err != nil {
 						t.Error(err)
 					}
 				}
@@ -120,7 +120,7 @@ func TestNumbersHaveNoGaps(t *testing.T) {
 }
 
 func TestBadChangesAreRefused(t *testing.T) {
-	s, id, _ := newBoard(t)
+	s, id, key := newBoard(t)
 	for name, c := range map[string]Change{
 		"unknown property": change("a", 1, "s", `{"onclick":"x"}`),
 		"wrong type":       change("a", 1, "s", `{"x":"1"}`),
@@ -133,7 +133,7 @@ func TestBadChangesAreRefused(t *testing.T) {
 		"future clock":     change("a", 5_000_000, "s", `{"x":1}`),
 	} {
 		good := change("b", 1, "s", `{"y":1}`)
-		if _, err := s.Apply(t.Context(), id, "me", []Change{good, c}); !errors.Is(err, ErrInvalid) {
+		if _, err := s.Apply(t.Context(), id, key, "me", []Change{good, c}); !errors.Is(err, ErrInvalid) {
 			t.Errorf("%s: %v", name, err)
 		}
 	}
@@ -312,5 +312,91 @@ func TestGuestsDraw(t *testing.T) {
 	}
 	for p.seq < 3 {
 		p.until("changes")
+	}
+}
+
+func TestAChangedKeyStopsTheOldLinkEverywhere(t *testing.T) {
+	s, _, _ := newBoard(t)
+	board, err := s.Create(t.Context())
+	if err != nil {
+		t.Fatal(err)
+	}
+	one, two := startServer(t, s), startServer(t, s)
+	guest, viewer := connect(t, two, board.ID, board.Key, 0), connect(t, two, board.ID, "", 0)
+	changeKey := func(owner string) (status int, key string) {
+		resp, err := http.Post(one+"/api/boards/"+board.ID+"/key", "application/json", strings.NewReader(`{"owner":"`+owner+`"}`))
+		if err != nil {
+			t.Fatal(err)
+		}
+		defer resp.Body.Close()
+		var out struct{ Key string }
+		_ = json.NewDecoder(resp.Body).Decode(&out)
+		return resp.StatusCode, out.Key
+	}
+	for _, wrong := range []string{"", "wrong", board.Key} { // the link for drawing is not enough
+		if status, key := changeKey(wrong); status != 403 || key != "" {
+			t.Fatalf("a stranger has changed the key: %d", status)
+		}
+	}
+	status, fresh := changeKey(board.Owner)
+	if status != 200 || fresh == "" || fresh == board.Key {
+		t.Fatalf("the owner cannot change the key: %d %q", status, fresh)
+	}
+
+	// The guest is on another server and is disconnected at once, not in five seconds.
+	ctx, cancel := context.WithTimeout(t.Context(), 3*time.Second)
+	defer cancel()
+	for err = nil; err == nil; {
+		_, _, err = guest.conn.Read(ctx)
+	}
+	if websocket.CloseStatus(err) != websocket.StatusTryAgainLater {
+		t.Errorf("the guest is still here: %v", err)
+	}
+	draw := []Change{change("a", 1, "s", `{"x":1}`)}
+	if _, err := s.Apply(t.Context(), board.ID, board.Key, "guest", draw); !errors.Is(err, ErrReadOnly) {
+		t.Errorf("drawn with the old key: %v", err)
+	}
+	if _, err := s.Apply(t.Context(), board.ID, fresh, "host", draw); err != nil {
+		t.Error(err)
+	}
+	if ok, err := s.Open(t.Context(), board.ID, board.Key); ok || err != nil {
+		t.Errorf("the old key opens the board: %v", err)
+	}
+	host := connect(t, one, board.ID, fresh, 0)
+	host.send(map[string]any{"t": "changes", "changes": []Change{change("b", 2, "s", `{"y":1}`)}})
+	viewer.until("changes") // those who only watch are not disturbed
+}
+
+// Many draw while the key is changed: nothing is saved after the change.
+func TestNothingSlipsInAfterTheKeyIsChanged(t *testing.T) {
+	s, _, _ := newBoard(t)
+	board, err := s.Create(t.Context())
+	if err != nil {
+		t.Fatal(err)
+	}
+	var wg sync.WaitGroup
+	for a := range 6 {
+		wg.Go(func() {
+			for i := range int64(500) {
+				_, err := s.Apply(t.Context(), board.ID, board.Key, "me", []Change{change(fmt.Sprint("a", a), i+1, "s", `{"x":1}`)})
+				if errors.Is(err, ErrReadOnly) {
+					return
+				}
+				if err != nil {
+					t.Error(err)
+					return
+				}
+			}
+			t.Error("the old key has worked to the end")
+		})
+	}
+	time.Sleep(50 * time.Millisecond)
+	if _, err := s.ChangeKey(t.Context(), board.ID, board.Owner); err != nil {
+		t.Fatal(err)
+	}
+	after, _, _ := s.Seq(t.Context(), board.ID)
+	wg.Wait()
+	if last, _, _ := s.Seq(t.Context(), board.ID); last != after {
+		t.Errorf("%d changes were saved with the old key", last-after)
 	}
 }

@@ -19,8 +19,18 @@ import (
 func Handler(h *Hub, bots *Bots) http.Handler {
 	mux := http.NewServeMux()
 	mux.Handle("POST /api/boards", web.Handler(func(r *http.Request) (int, any, error) {
-		id, key, err := h.store.Create(r.Context())
-		return 201, map[string]string{"id": id, "key": key}, err
+		board, err := h.store.Create(r.Context())
+		return 201, board, err
+	}))
+	mux.Handle("POST /api/boards/{id}/key", web.Handler(func(r *http.Request) (int, any, error) {
+		var in struct {
+			Owner string `json:"owner"`
+		}
+		if err := web.Read(r, &in); err != nil {
+			return 0, nil, err
+		}
+		key, err := h.ChangeKey(r.Context(), r.PathValue("id"), in.Owner)
+		return 200, map[string]string{"key": key}, translate(err)
 	}))
 	mux.Handle("GET /api/boards/{id}/changes", web.Handler(func(r *http.Request) (int, any, error) {
 		after, err := strconv.ParseInt(r.URL.Query().Get("after"), 10, 64)
@@ -51,7 +61,7 @@ func Handler(h *Hub, bots *Bots) http.Handler {
 		if !canDraw {
 			return 0, nil, web.Fail(403, "read_only", "this link is for watching only")
 		}
-		if !bots.Invite(r.PathValue("id"), in.X, in.Y) {
+		if !bots.Invite(r.PathValue("id"), in.Key, in.X, in.Y) {
 			return 0, nil, web.Fail(409, "busy", "guests are already here")
 		}
 		return 202, struct{}{}, nil
@@ -68,6 +78,9 @@ func Handler(h *Hub, bots *Bots) http.Handler {
 func translate(err error) error {
 	if errors.Is(err, ErrNotFound) {
 		return web.Fail(404, "not_found", err.Error())
+	}
+	if errors.Is(err, ErrReadOnly) {
+		return web.Fail(403, "read_only", err.Error())
 	}
 	return err
 }
@@ -122,6 +135,9 @@ func (h *Hub) live(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	c := NewClient(me.ID, me.Since)
+	if canDraw {
+		c.Key = hash(me.Key)
+	}
 	leave, ok := h.Join(board, c)
 	if !ok {
 		_ = conn.Close(closeFull, "too many people")
@@ -184,11 +200,13 @@ func (h *Hub) live(w http.ResponseWriter, r *http.Request) {
 			if !budget.wait(ctx, len(in.Changes)) {
 				return
 			}
-			fresh, err := h.Draw(ctx, board, me.Name, in.Changes)
+			fresh, err := h.Draw(ctx, board, me.Key, me.Name, in.Changes)
 			if err != nil {
 				switch {
 				case errors.Is(err, ErrInvalid):
 					_ = conn.Close(closeBroken, "bad change")
+				case errors.Is(err, ErrReadOnly):
+					_ = conn.Close(websocket.StatusTryAgainLater, "the key has been changed")
 				case errors.Is(err, ErrFull):
 					_ = conn.Close(closeFull, "the board is full")
 				default:

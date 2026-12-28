@@ -21,6 +21,13 @@ for s in server site; do
   check "$s cannot change its files" no "$(inside $s sh -c 'touch /usr/local/bin/x || touch /etc/x')"
 done
 check "a request from another site" 403 "$(code -X POST -H 'Origin: https://evil.example' -H 'Sec-Fetch-Site: cross-site' "$url/api/boards")"
+board=$(curl -s -X POST "$url/api/boards")
+part() { echo "$board" | sed "s/.*\"$1\":\"\([^\"]*\)\".*/\1/"; }
+change_key() { code -X POST -d "{\"owner\":\"$1\"}" "$url/api/boards/$(part id)/key"; }
+guests() { code -X POST -d "{\"key\":\"$(part key)\"}" "$url/api/boards/$(part id)/guests"; }
+check "a guest cannot change the key" 403 "$(change_key "$(part key)")"
+check "the owner can" 200 "$(change_key "$(part owner)")"
+check "the old key gives nothing" 403 "$(guests)"
 check "server cannot reach the internet" no "$(inside server wget -q -T 3 -O /dev/null https://example.com)"
 check "the site cannot reach the database" no "$(inside site nc -z -w 2 postgres 5432)"
 . ./.env

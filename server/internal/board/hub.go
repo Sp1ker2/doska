@@ -1,6 +1,7 @@
 package board
 
 import (
+	"bytes"
 	"context"
 	"encoding/json"
 	"log/slog"
@@ -39,6 +40,7 @@ type Client struct {
 	Since int64 // number of the last change this client has
 	Out   chan []byte
 	ID    string
+	Key   []byte // hash of the key that gives the right to draw; nil if one only watches
 }
 
 func NewClient(id string, since int64) *Client {
@@ -50,7 +52,8 @@ func NewClient(id string, since int64) *Client {
 type room struct {
 	hub     *Hub
 	board   string
-	seq     int64 // everybody in the room has got changes up to this one
+	seq     int64  // everybody in the room has got changes up to this one
+	key     []byte // hash of the current key
 	clients map[*Client]bool
 	do      chan func()
 	news    chan *nats.Msg
@@ -91,7 +94,7 @@ func (h *Hub) Join(board string, c *Client) (leave func(), ok bool) {
 func (r *room) run() {
 	h := r.hub
 	subs := make([]*nats.Subscription, 0, 2)
-	for _, subject := range []string{"changes.", "here."} {
+	for _, subject := range []string{"changes.", "here.", "key."} {
 		sub, err := h.bus.ChanSubscribe(subject+r.board, r.news)
 		if err != nil {
 			slog.Error("subscribe", "err", err)
@@ -123,9 +126,12 @@ func (r *room) run() {
 		case f := <-r.do:
 			f()
 		case m := <-r.news:
-			if m.Subject == "here."+r.board {
+			switch m.Subject {
+			case "here." + r.board:
 				r.send(m.Data)
-			} else {
+			case "key." + r.board:
+				r.refresh()
+			default:
 				r.deliver(m.Data)
 			}
 		case <-check.C:
@@ -155,6 +161,7 @@ func (r *room) join(c *Client) {
 	}
 	c.Out <- []byte(`{"t":"ready"}`)
 	r.clients[c] = true
+	r.expel() // the key may have been changed since this one was let in
 }
 
 type changesMessage struct {
@@ -180,14 +187,26 @@ func (r *room) deliver(data []byte) {
 	}
 }
 
+// expel disconnects those who came with an old key. They connect again and are
+// told that they may only watch.
+func (r *room) expel() {
+	for c := range r.clients {
+		if c.Key != nil && !bytes.Equal(c.Key, r.key) {
+			r.drop(c)
+		}
+	}
+}
+
 // refresh reads from the database everything the room has not seen yet.
 func (r *room) refresh() {
 	for {
-		seq, err := r.hub.store.Seq(r.hub.ctx, r.board)
+		seq, key, err := r.hub.store.Seq(r.hub.ctx, r.board)
 		if err != nil {
 			r.fail("read number", err)
 			return
 		}
+		r.key = key
+		r.expel()
 		if len(r.clients) == 0 {
 			r.seq = seq
 			return
@@ -229,12 +248,20 @@ func (r *room) fail(what string, err error) {
 }
 
 // Draw saves changes and tells everybody. It returns how many were new.
-func (h *Hub) Draw(ctx context.Context, board, author string, changes []Change) (int, error) {
-	saved, err := h.store.Apply(ctx, board, author, changes)
+func (h *Hub) Draw(ctx context.Context, board, key, author string, changes []Change) (int, error) {
+	saved, err := h.store.Apply(ctx, board, key, author, changes)
 	if err == nil && len(saved) > 0 {
 		h.announce("changes."+board, encode(changesMessage{"changes", saved}))
 	}
 	return len(saved), err
+}
+
+// ChangeKey takes the right to draw from everybody who has the old link.
+func (h *Hub) ChangeKey(ctx context.Context, board, owner string) (key string, err error) {
+	if key, err = h.store.ChangeKey(ctx, board, owner); err == nil {
+		h.announce("key."+board, nil)
+	}
+	return key, err
 }
 
 func (h *Hub) announce(subject string, data []byte) {

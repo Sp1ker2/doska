@@ -31,6 +31,7 @@ var (
 	ErrNotFound = errors.New("no such board")
 	ErrInvalid  = errors.New("invalid change")
 	ErrFull     = errors.New("the board is full")
+	ErrReadOnly = errors.New("no right to do this")
 )
 
 const (
@@ -55,11 +56,42 @@ type Store struct{ db *pgxpool.Pool }
 
 func NewStore(db *pgxpool.Pool) *Store { return &Store{db} }
 
-func (s *Store) Create(ctx context.Context) (id, key string, err error) {
-	id, key = strings.ToLower(rand.Text()[:16]), strings.ToLower(rand.Text())
-	hash := sha256.Sum256([]byte(key))
-	_, err = s.db.Exec(ctx, `INSERT INTO boards (id, key_hash) VALUES ($1, $2)`, id, hash[:])
-	return id, key, err
+// New is a board that has just been made. The key is shared with others, the
+// owner's secret is not: a guest who could change the key would lock out the host.
+type New struct {
+	ID    string `json:"id"`
+	Key   string `json:"key"`
+	Owner string `json:"owner"`
+}
+
+func (s *Store) Create(ctx context.Context) (New, error) {
+	n := New{strings.ToLower(rand.Text()[:16]), secret(), secret()}
+	_, err := s.db.Exec(ctx, `INSERT INTO boards (id, key_hash, owner_hash) VALUES ($1, $2, $3)`, n.ID, hash(n.Key), hash(n.Owner))
+	return n, err
+}
+
+// ChangeKey makes a new key; the old one stops working at once. The owner may
+// repeat it, so an answer lost on the way does not lock the board for ever.
+func (s *Store) ChangeKey(ctx context.Context, id, owner string) (key string, err error) {
+	key = secret()
+	tag, err := s.db.Exec(ctx, `UPDATE boards SET key_hash = $3 WHERE id = $1 AND owner_hash = $2`, id, hash(owner), hash(key))
+	if err != nil {
+		return "", err
+	}
+	if tag.RowsAffected() == 0 {
+		if _, err := s.Open(ctx, id, ""); err != nil {
+			return "", err
+		}
+		return "", ErrReadOnly
+	}
+	return key, nil
+}
+
+func secret() string { return strings.ToLower(rand.Text()) }
+
+func hash(secret string) []byte {
+	h := sha256.Sum256([]byte(secret))
+	return h[:]
 }
 
 // Open tells whether the key gives the right to draw. A board without a key,
@@ -70,8 +102,7 @@ func (s *Store) Open(ctx context.Context, id, key string) (canDraw bool, err err
 	if errors.Is(err, pgx.ErrNoRows) {
 		return false, ErrNotFound
 	}
-	hash := sha256.Sum256([]byte(key))
-	return err == nil && subtle.ConstantTimeCompare(hash[:], want) == 1, err
+	return err == nil && subtle.ConstantTimeCompare(hash(key), want) == 1, err
 }
 
 var name = regexp.MustCompile(`^[a-zA-Z0-9_-]{1,40}$`)
@@ -129,8 +160,9 @@ func (c Change) validate() error {
 	return nil
 }
 
-// Apply saves changes and returns those that are new, with their numbers.
-func (s *Store) Apply(ctx context.Context, board, author string, changes []Change) (saved []Change, err error) {
+// Apply saves changes and returns those that are new, with their numbers. The
+// key is checked under the same lock, so nothing gets in after it was changed.
+func (s *Store) Apply(ctx context.Context, board, key, author string, changes []Change) (saved []Change, err error) {
 	for _, c := range changes {
 		if err := c.validate(); err != nil {
 			return nil, err
@@ -140,12 +172,16 @@ func (s *Store) Apply(ctx context.Context, board, author string, changes []Chang
 		saved = nil
 		// The lock on the board makes numbers grow without gaps.
 		var seq, clock int64
-		err := tx.QueryRow(ctx, `SELECT seq, clock FROM boards WHERE id = $1 FOR UPDATE`, board).Scan(&seq, &clock)
+		var want []byte
+		err := tx.QueryRow(ctx, `SELECT seq, clock, key_hash FROM boards WHERE id = $1 FOR UPDATE`, board).Scan(&seq, &clock, &want)
 		if errors.Is(err, pgx.ErrNoRows) {
 			return ErrNotFound
 		}
 		if err != nil {
 			return err
+		}
+		if subtle.ConstantTimeCompare(hash(key), want) != 1 {
+			return ErrReadOnly
 		}
 		if seq+int64(len(changes)) > maxChanges {
 			return ErrFull
@@ -182,9 +218,9 @@ func (s *Store) Apply(ctx context.Context, board, author string, changes []Chang
 	return saved, err
 }
 
-func (s *Store) Seq(ctx context.Context, board string) (seq int64, err error) {
-	err = s.db.QueryRow(ctx, `SELECT seq FROM boards WHERE id = $1`, board).Scan(&seq)
-	return seq, err
+func (s *Store) Seq(ctx context.Context, board string) (seq int64, keyHash []byte, err error) {
+	err = s.db.QueryRow(ctx, `SELECT seq, key_hash FROM boards WHERE id = $1`, board).Scan(&seq, &keyHash)
+	return seq, keyHash, err
 }
 
 func (s *Store) Clock(ctx context.Context, board string) (clock int64, err error) {
