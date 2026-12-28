@@ -54,22 +54,22 @@ export class Sync {
 
   async start() {
     try {
-      const [state, pending] = await Promise.all([storage.loadState(this.board), storage.loadPending(this.board)])
+      const state = await storage.loadState(this.board)
+      const pending = await storage.adopt(this.board, this.actor, () => this.queue)
       if (state) {
         this.doc.load(state)
         this.seq = state.seq
       }
       for (const c of pending) this.doc.merge(c)
       this.queue = [...pending, ...this.queue]
-      await storage.adopt(this.board, this.actor, this.queue)
-      if (state) this.on.changed()
+      if (state || pending.length) this.on.changed()
     } catch {
       // Private mode or a full disk: works, but only while the page is open.
     }
     if (this.closed) return
     addEventListener('online', () => this.reconnectNow(), { signal: this.stop.signal })
     addEventListener('offline', () => this.socket?.close(), { signal: this.stop.signal })
-    addEventListener('pagehide', () => this.persist(), { signal: this.stop.signal })
+    addEventListener('pagehide', () => this.leave(), { signal: this.stop.signal })
     this.connect()
   }
 
@@ -77,7 +77,7 @@ export class Sync {
     this.closed = true
     this.stop.abort()
     this.timers.forEach(clearTimeout)
-    this.persist()
+    this.leave()
     this.socket?.close()
   }
 
@@ -106,6 +106,11 @@ export class Sync {
       this.timers.delete(name)
       action()
     }, ms))
+  }
+
+  private leave() {
+    storage.farewell(this.board, this.actor, this.queue)
+    this.persist()
   }
 
   private persist() {
