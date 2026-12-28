@@ -1,4 +1,4 @@
-import { computed, ref } from 'vue'
+import { computed, nextTick, ref } from 'vue'
 import { blackboard, whiteboard } from './board/draw'
 
 const system = matchMedia('(prefers-color-scheme: dark)')
@@ -12,11 +12,17 @@ system.addEventListener('change', () => (dark.value = now()))
 
 export function toggleTheme() {
   const next = dark.value ? 'light' : 'dark'
-  document.documentElement.dataset.theme = next
   try {
     localStorage.setItem('doska-theme', next)
   } catch {
     // Storage is blocked: the choice lasts until the page is closed.
   }
-  dark.value = now()
+  const change = () => {
+    document.documentElement.dataset.theme = next
+    dark.value = now()
+    return nextTick()
+  }
+  // The old board is wiped off with a sponge. Without support it just changes.
+  if (!document.startViewTransition || matchMedia('(prefers-reduced-motion: reduce)').matches) void change()
+  else document.startViewTransition(change)
 }

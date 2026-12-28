@@ -138,3 +138,28 @@ test('a wrong link says so', async ({ page }) => {
   await page.goto('/b/aaaaaaaaaaaaaaaa')
   await expect(page.getByRole('heading', { name: 'Такой доски нет' })).toBeVisible()
 })
+
+test('every screen has room for the tools, the hint and the share button', async ({ page }) => {
+  await newBoard(page)
+  for (const [width, height] of [[320, 640], [390, 844], [844, 390], [768, 1024], [1024, 768], [2560, 1440]] as const) {
+    await page.setViewportSize({ width, height })
+    for (const name of ['Поделиться', 'Позвать гостей', 'Выбрать и двигать']) {
+      const button = page.getByRole('button', { name })
+      await expect(button, `${name} ${width}x${height}`).toBeInViewport({ ratio: 1 })
+      await button.click({ trial: true, timeout: 3000 }) // nothing lies over it
+    }
+  }
+})
+
+test('a drawing made without a connection survives closing the page at once', async ({ page }) => {
+  const url = await newBoard(page)
+  for (let i = 1; i <= 8; i++) {
+    await page.context().setOffline(true)
+    await page.evaluate(() => dispatchEvent(new Event('offline')))
+    await drag(page, 'r', [200 + i * 20, 250], [260 + i * 20, 330])
+    await page.reload() // not a moment to save calmly
+    await page.context().setOffline(false)
+    await expect.poll(async () => (await shapes(page, url)).length, { message: `drawing ${i}`, timeout: 15_000, intervals: [700] }).toBe(i)
+    await expect(page.getByRole('status')).toHaveText('Сохранено')
+  }
+})

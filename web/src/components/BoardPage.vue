@@ -300,6 +300,13 @@ header { position: absolute; inset: 0 0 auto; display: flex; justify-content: sp
 .middle a { text-decoration: none; }
 .hint { pointer-events: none; }
 .hint button { pointer-events: auto; }
+@media (prefers-reduced-motion: no-preference) {
+  .hint, .card { animation: appear .5s .2s backwards; }
+  .people li { animation: join .4s cubic-bezier(.3, 1.7, .5, 1); }
+}
+@keyframes appear { from { opacity: 0; transform: translateY(20px); } }
+@keyframes join { from { transform: scale(0); } }
+@media (max-height: 520px) { .middle { top: 45%; gap: 4px; } .middle h2 { font-size: 30px; } .corner { bottom: 84px; } }
 .card { padding: 32px; border-radius: 14px; background: var(--tray); box-shadow: 0 0 0 1px var(--line); }
 .corner { position: absolute; right: 12px; bottom: 16px; display: flex; pointer-events: none; }
 .zoom { min-width: 68px; font-variant-numeric: tabular-nums; }

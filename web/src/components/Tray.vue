@@ -59,6 +59,12 @@ i { border-radius: 50%; background: currentColor; }
 .color:hover svg { translate: 0 7px; }
 .color:hover:not(:disabled), .color[aria-pressed='true'] { background: none; }
 .color[aria-pressed='true'] svg { translate: 0 1px; }
+@media (prefers-reduced-motion: no-preference) {
+  .row { animation: slide .55s cubic-bezier(.3, 1.4, .5, 1) backwards; }
+  .extra { animation: slide .25s cubic-bezier(.3, 1.4, .5, 1); }
+  button:active:not(:disabled) :deep(svg) { scale: .85; }
+}
+@keyframes slide { from { transform: translateY(110px); } }
 @media (max-width: 780px) { .row { justify-content: start; } button { width: 40px; } }
 @media (prefers-reduced-motion: reduce) { .color svg { transition: none; } }
 </style>
