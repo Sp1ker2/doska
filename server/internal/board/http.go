@@ -62,7 +62,7 @@ func Handler(h *Hub, bots *Bots) http.Handler {
 			w.WriteHeader(503)
 		}
 	})
-	return mux
+	return http.NewCrossOriginProtection().Handler(mux) // other sites cannot act for our visitors
 }
 
 func translate(err error) error {
