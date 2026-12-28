@@ -1,0 +1,28 @@
+#!/bin/sh
+# Attacks the running system and checks that every attack fails.
+set -u
+cd "$(dirname "$0")"
+url=${1:-http://localhost:8100}
+bad=0
+check() { # what, expected, got
+  if [ "$2" = "$3" ]; then echo "ok    $1"; else echo "FAIL  $1: expected '$2', got '$3'"; bad=1; fi
+}
+code() { curl -s -o /dev/null -m 10 -w '%{http_code}' "$@"; }
+header() { curl -sI "$1" | tr -d '\r' | grep -ic "^$2:"; }
+inside() { service=$1; shift; docker compose exec -T "$service" "$@" >/dev/null 2>&1 && echo yes || echo no; }
+
+asset=$(curl -s "$url/" | grep -oE '[^"]+\.js' | grep -v theme | head -1)
+for path in / "/${asset#/}"; do
+  for name in Content-Security-Policy X-Content-Type-Options Permissions-Policy; do check "$name on $path" 1 "$(header "$url$path" $name)"; done
+done
+check "a body of 1 MB" 413 "$(head -c 1000000 /dev/zero | code -X POST --data-binary @- "$url/api/boards")"
+for s in server site; do
+  check "$s does not run as root" no "$(inside $s sh -c '[ "$(id -u)" = 0 ]')"
+  check "$s cannot change its files" no "$(inside $s sh -c 'touch /usr/local/bin/x || touch /etc/x')"
+done
+check "a request from another site" 403 "$(code -X POST -H 'Origin: https://evil.example' -H 'Sec-Fetch-Site: cross-site' "$url/api/boards")"
+check "server cannot reach the internet" no "$(inside server wget -q -T 3 -O /dev/null https://example.com)"
+check "the site cannot reach the database" no "$(inside site nc -z -w 2 postgres 5432)"
+. ./.env
+check "the server is not a superuser of the database" no "$(docker compose exec -T -e PGPASSWORD="$DOSKA_DB_PASSWORD" postgres psql -h 127.0.0.1 -U doska -tAc "COPY (SELECT 1) TO PROGRAM 'true'" >/dev/null 2>&1 && echo yes || echo no)"
+exit $bad

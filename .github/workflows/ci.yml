@@ -18,8 +18,8 @@ jobs:
         ports: ["4222:4222"]
     defaults: { run: { working-directory: server } }
     steps:
-      - uses: actions/checkout@v5
-      - uses: actions/setup-go@v6
+      - uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09 # v5
+      - uses: actions/setup-go@924ae3a1cded613372ab5595356fb5720e22ba16 # v6
         with: { go-version-file: server/go.mod, cache-dependency-path: server/go.sum }
       - run: test -z "$(gofmt -l .)"
       - run: go vet ./...
@@ -32,8 +32,8 @@ jobs:
     runs-on: ubuntu-latest
     defaults: { run: { working-directory: web } }
     steps:
-      - uses: actions/checkout@v5
-      - uses: actions/setup-node@v5
+      - uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09 # v5
+      - uses: actions/setup-node@a0853c24544627f65ddf259abe73b1d18a591444 # v5
         with: { node-version: 22, cache: npm, cache-dependency-path: web/package-lock.json }
       - run: npm ci --no-audit --no-fund
       - run: npm test
@@ -42,17 +42,19 @@ jobs:
   live:
     runs-on: ubuntu-latest
     steps:
-      - uses: actions/checkout@v5
+      - uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09 # v5
       - run: ./setup.sh && docker compose up -d --build --wait
       - name: A crowd on one board
         run: docker compose run --rm server crowd -n 40 -seconds 15
-      - uses: actions/setup-node@v5
+      - uses: actions/setup-node@a0853c24544627f65ddf259abe73b1d18a591444 # v5
         with: { node-version: 22 }
       - name: Browser tests
         working-directory: e2e
         run: npm ci --no-audit --no-fund && npx playwright install --with-deps chromium && npx playwright test
+      - name: Attack it
+        run: ./security.sh
       - if: failure()
         run: docker compose logs --tail 100
       - if: failure()
-        uses: actions/upload-artifact@v5
+        uses: actions/upload-artifact@330a01c490aca151604b8cf639adc76d48f6c5d4 # v5
         with: { name: playwright, path: e2e/test-results }
