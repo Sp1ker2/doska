@@ -39,8 +39,11 @@ function random(id: string) {
 }
 type Random = ReturnType<typeof random>
 
+/** What a line is drawn with: a path of the canvas or of an SVG file. */
+export type Pen = Pick<Path2D, 'moveTo' | 'lineTo' | 'quadraticCurveTo' | 'ellipse' | 'closePath'>
+
 /** A line as a hand draws it: slightly bent and not exactly to the point. */
-function line(path: Path2D, [x1, y1]: Point, [x2, y2]: Point, r: Random, loose = 1) {
+function line(path: Pen, [x1, y1]: Point, [x2, y2]: Point, r: Random, loose = 1) {
   const long = Math.hypot(x2 - x1, y2 - y1)
   const off = Math.min(3.2, long / 40 + 0.6) * loose
   const j = () => (r() - 0.5) * 2 * off
@@ -53,8 +56,7 @@ function corners(s: Shape, b: Box): Point[] {
   return [[b.x, b.y], [b.x + b.w, b.y], [b.x + b.w, b.y + b.h], [b.x, b.y + b.h]]
 }
 
-function outline(s: Shape, b: Box): Path2D {
-  const path = new Path2D()
+export function outline<P extends Pen>(path: P, s: Shape, b: Box): P {
   const r = random(s.id)
   for (let pass = 0; pass < 2; pass++) {
     if (s.kind === 'ellipse') {
@@ -78,8 +80,7 @@ function outline(s: Shape, b: Box): Path2D {
 }
 
 /** Shading with slanted strokes. Clipped by the shape. */
-function hatching(s: Shape, b: Box): Path2D {
-  const path = new Path2D()
+export function hatching<P extends Pen>(path: P, s: Shape, b: Box): P {
   const r = random(s.id + 'fill')
   for (let d = 10; d < b.w + b.h; d += 13) {
     line(path, [b.x + Math.min(d, b.w), b.y + Math.max(0, d - b.w)], [b.x + Math.max(0, d - b.h), b.y + Math.min(d, b.h)], r, 0.8)
@@ -87,8 +88,7 @@ function hatching(s: Shape, b: Box): Path2D {
   return path
 }
 
-function clipPath(s: Shape, b: Box): Path2D {
-  const path = new Path2D()
+export function clipPath<P extends Pen>(path: P, s: Shape, b: Box): P {
   if (s.kind === 'ellipse') path.ellipse(b.x + b.w / 2, b.y + b.h / 2, b.w / 2, b.h / 2, 0, 0, 7)
   else {
     corners(s, b).forEach(([x, y], i) => (i ? path.lineTo(x, y) : path.moveTo(x, y)))
@@ -97,8 +97,7 @@ function clipPath(s: Shape, b: Box): Path2D {
   return path
 }
 
-function stroke(points: number[]): Path2D {
-  const path = new Path2D()
+export function stroke<P extends Pen>(path: P, points: number[]): P {
   const [x0, y0] = [points[0] ?? 0, points[1] ?? 0]
   path.moveTo(x0, y0)
   if (points.length <= 4) path.lineTo((points[2] ?? x0) + 0.1, points[3] ?? y0)
@@ -107,6 +106,26 @@ function stroke(points: number[]): Path2D {
     const last = i + 4 >= points.length
     path.quadraticCurveTo(x, y, last ? nx : (x + nx) / 2, last ? ny : (y + ny) / 2)
   }
+  return path
+}
+
+export function arrow<P extends Pen>(path: P, s: Shape, a: Point, b: Point): P {
+  const r = random(s.id)
+  line(path, a, b, r)
+  line(path, a, b, r)
+  const angle = Math.atan2(b[1] - a[1], b[0] - a[0])
+  const head = Math.min(18, Math.hypot(b[0] - a[0], b[1] - a[1]) / 2)
+  for (const side of [-0.48, 0.48]) line(path, b, [b[0] - Math.cos(angle + side) * head, b[1] - Math.sin(angle + side) * head], r, 0.6)
+  return path
+}
+
+/** A piece of paper. Its lower corner is slightly curled. */
+export function paper<P extends Pen>(path: P, b: Box): P {
+  path.moveTo(b.x, b.y)
+  path.lineTo(b.x + b.w, b.y)
+  path.lineTo(b.x + b.w, b.y + b.h - 14)
+  path.quadraticCurveTo(b.x + b.w - 4, b.y + b.h - 3, b.x + b.w - 20, b.y + b.h)
+  path.lineTo(b.x, b.y + b.h)
   return path
 }
 
@@ -167,7 +186,7 @@ export function drawShape(ctx: CanvasRenderingContext2D, s: Shape, doc: Pick<Doc
 
   if (s.kind === 'pen') {
     let cached = paths.get(s)
-    if (!cached) paths.set(s, (cached = { box: '', main: stroke(s.points ?? []) }))
+    if (!cached) paths.set(s, (cached = { box: '', main: stroke(new Path2D(), s.points ?? []) }))
     ctx.save()
     ctx.translate(s.x ?? 0, s.y ?? 0)
     ctx.lineWidth = penWidth[s.size ?? 'm']
@@ -180,13 +199,7 @@ export function drawShape(ctx: CanvasRenderingContext2D, s: Shape, doc: Pick<Doc
     const box = [...a, ...b].join()
     let cached = paths.get(s)
     if (cached?.box !== box) {
-      const main = new Path2D()
-      const r = random(s.id)
-      line(main, a, b, r)
-      line(main, a, b, r)
-      const angle = Math.atan2(b[1] - a[1], b[0] - a[0])
-      const head = Math.min(18, Math.hypot(b[0] - a[0], b[1] - a[1]) / 2)
-      for (const side of [-0.48, 0.48]) line(main, b, [b[0] - Math.cos(angle + side) * head, b[1] - Math.sin(angle + side) * head], r, 0.6)
+      const main = arrow(new Path2D(), s, a, b)
       paths.set(s, (cached = { box, main }))
     }
     ctx.stroke(cached.main)
@@ -200,20 +213,13 @@ export function drawShape(ctx: CanvasRenderingContext2D, s: Shape, doc: Pick<Doc
     ctx.shadowBlur = 10
     ctx.shadowOffsetY = 4
     ctx.fillStyle = look.notes[s.color ?? 'yellow']
-    ctx.beginPath()
-    // The lower corner is slightly curled.
-    ctx.moveTo(b.x, b.y)
-    ctx.lineTo(b.x + b.w, b.y)
-    ctx.lineTo(b.x + b.w, b.y + b.h - 14)
-    ctx.quadraticCurveTo(b.x + b.w - 4, b.y + b.h - 3, b.x + b.w - 20, b.y + b.h)
-    ctx.lineTo(b.x, b.y + b.h)
-    ctx.fill()
+    ctx.fill(paper(new Path2D(), b))
     ctx.restore()
   } else if (s.kind !== 'text') {
     let cached = paths.get(s)
     if (!cached) {
-      cached = { box: '', main: outline(s, b) }
-      if (s.filled) Object.assign(cached, { fill: hatching(s, b), clip: clipPath(s, b) })
+      cached = { box: '', main: outline(new Path2D(), s, b) }
+      if (s.filled) Object.assign(cached, { fill: hatching(new Path2D(), s, b), clip: clipPath(new Path2D(), s, b) })
       paths.set(s, cached)
     }
     if (cached.fill) {
