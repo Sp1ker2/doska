@@ -9,8 +9,8 @@
     "test": "vitest run"
   },
   "dependencies": {
-    "@fontsource-variable/onest": "^5.2.0",
-    "@fontsource/neucha": "^5.2.0",
+    "@fontsource-variable/onest": "^6.0.0",
+    "@fontsource/neucha": "^6.0.0",
     "vue": "^3.5.48"
   },
   "devDependencies": {
