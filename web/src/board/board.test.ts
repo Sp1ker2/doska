@@ -4,7 +4,7 @@ import { afterEach, beforeEach, expect, test, vi } from 'vitest'
 import { Doc, squash, type Change, type Patch } from './doc'
 import { arrowEnds, hit, simplify } from './geometry'
 import { History } from './history'
-import { Sync } from './sync'
+import { parcels, Sync } from './sync'
 import { Undo } from './undo'
 
 function shuffled<T>(list: T[]): T[] {
@@ -162,6 +162,17 @@ test('a change is sent again until the server confirms it', async () => {
   socket().say({ t: 'seen', ids: [`${first[0]!.actor} ${first[0]!.clock}`] })
   expect(status).toHaveBeenLastCalledWith('online', 0)
   sync.close()
+})
+
+test('long drawings go in parcels that the server takes', () => {
+  const points = Array.from({ length: 8000 }, (_, i) => i * 1.5)
+  const changes: Change[] = Array.from({ length: 300 }, (_, i) => ({ actor: 'a', clock: i + 1, shape: `s${i}`, set: i % 2 ? { x: i } : { kind: 'pen', points } }))
+  const out = parcels(changes)
+  expect(out.flat()).toEqual(changes)
+  for (const p of out) expect(JSON.stringify(p).length).toBeLessThan(1_000_000)
+  expect(parcels(changes.filter((c) => c.set.x)).length).toBe(1)
+  expect(parcels(Array.from({ length: 401 }, () => changes[1]!)).map((p) => p.length)).toEqual([200, 200, 1])
+  expect(parcels([])).toEqual([])
 })
 
 test('work without a connection survives closing the page', async () => {

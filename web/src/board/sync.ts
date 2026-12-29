@@ -219,12 +219,27 @@ export class Sync {
     const waiting = this.queue.filter((c) => this.sent.has(id(c)))
     const fresh = squash(this.queue.filter((c) => !this.sent.has(id(c))))
     this.queue = [...waiting, ...fresh]
-    for (let i = 0; i < fresh.length; i += 200) {
-      const changes = fresh.slice(i, i + 200)
+    for (const changes of parcels(fresh)) {
       changes.forEach((c) => this.sent.add(id(c)))
       this.socket!.send(JSON.stringify({ t: 'changes', changes }))
     }
   }
+}
+
+/** The server closes the connection after a message of 2 MB, and it would be sent again for ever. */
+export function parcels(changes: Change[], count = 200, letters = 700_000): Change[][] {
+  const out: Change[][] = []
+  let size = Infinity
+  for (const c of changes) {
+    const long = JSON.stringify(c).length
+    if (size + long > letters || out.at(-1)!.length >= count) {
+      out.push([])
+      size = 0
+    }
+    out.at(-1)!.push(c)
+    size += long
+  }
+  return out
 }
 
 export function randomId(): string {
