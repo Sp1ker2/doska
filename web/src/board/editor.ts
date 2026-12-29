@@ -1,7 +1,10 @@
+import cyrillic from '@fontsource/neucha/files/neucha-cyrillic-400-normal.woff2?url'
+import latin from '@fontsource/neucha/files/neucha-latin-400-normal.woff2?url'
 import { randomId, type Person } from './sync'
 import { drawBoard, drawPointer, drawShape, type Camera, type Look } from './draw'
 import { arrowEnds, bounds, boxOf, grow, hit, overlap, simplify, union, type Box, type Point } from './geometry'
 import type { Color, Doc, Kind, Patch, Shape, Size } from './doc'
+import { svg } from './svg'
 import { Undo } from './undo'
 
 export type Tool = 'select' | 'hand' | 'eraser' | Kind
@@ -608,6 +611,15 @@ export class Editor {
     }
   }
 
+  /** The same picture in lines and not in dots. */
+  async exportLines(): Promise<Blob | null> {
+    const box = this.content()
+    if (!box) return null
+    // The letters go with the file: nobody has this font.
+    const fonts = await Promise.all([cyrillic, latin].map(readData)).catch(() => [])
+    return new Blob([svg(this.doc, grow(box, 40), this.look, document.createElement('canvas').getContext('2d')!, fonts)], { type: 'image/svg+xml' })
+  }
+
   /** The whole board as a picture. */
   async export(): Promise<Blob | null> {
     const box = this.content()
@@ -626,6 +638,12 @@ export class Editor {
   }
 }
 
+async function readData(url: string): Promise<string> {
+  const answer = await fetch(url)
+  if (!answer.ok) throw new Error(String(answer.status))
+  const bytes = new Uint8Array(await answer.arrayBuffer())
+  return `data:font/woff2;base64,${btoa(Array.from(bytes, (b) => String.fromCharCode(b)).join(''))}`
+}
 const round = (n: number) => Math.round(n * 10) / 10
 const rounded = (b: Box): Box => ({ x: Math.round(b.x), y: Math.round(b.y), w: Math.round(b.w), h: Math.round(b.h) })
 function strip({ id: _, ...props }: Shape): Patch {

@@ -185,6 +185,7 @@ function download(blob: Blob | null, name: string) {
   setTimeout(() => URL.revokeObjectURL(a.href), 1000)
 }
 const savePicture = async () => download(await editor.export(), 'doska.png')
+const saveLines = async () => download(await editor.exportLines(), 'doska.svg')
 const saveFile = () => download(new Blob([pack(sync.doc)], { type: 'application/json' }), 'doska.json')
 
 const wrongFile = ref('')
@@ -344,6 +345,7 @@ watch(status, (s) => s === 'missing' && forget(props.id))
       <h2 id="keep">Сохранить доску</h2>
       <ul class="files">
         <li><p>Чтобы показать или напечатать</p><button type="button" class="primary" :disabled="ui.empty" @click="savePicture">Картинка</button></li>
+        <li><p>Чтобы увеличить или доработать в Figma</p><button type="button" class="primary" :disabled="ui.empty" @click="saveLines">Чертёж SVG</button></li>
         <li><p>Чтобы открыть потом или на другой доске</p><button type="button" class="primary" :disabled="ui.empty" @click="saveFile">Файл доски</button></li>
         <li v-if="canDraw"><p>Рисунки из файла встанут рядом с вашими</p><button type="button" class="primary" @click="chooser!.click()">Открыть файл</button></li>
       </ul>
@@ -398,7 +400,7 @@ dialog h2 { font: 32px/1.1 Neucha, cursive; margin-bottom: 18px; }
 .files li { display: flex; align-items: center; justify-content: space-between; gap: 14px; }
 .files button { flex: none; width: 160px; padding-inline: 10px; }
 .wrong { color: var(--warn); font-weight: 550; margin-bottom: 14px; }
-@media (max-width: 420px) { .files button { width: 136px; } dialog { padding: 22px; } }
+@media (max-width: 420px) { .files li { display: grid; gap: 6px; } .files button { width: 100%; } dialog { padding: 22px; } }
 .access { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; margin: -4px 0 18px; }
 .access p { flex-basis: 100%; }
 .access > .quiet { text-align: left; }
