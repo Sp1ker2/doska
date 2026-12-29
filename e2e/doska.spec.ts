@@ -3,9 +3,9 @@ import { expect, test, type Browser, type Page } from '@playwright/test'
 
 async function newBoard(page: Page) {
   await page.goto('/')
-  await page.getByRole('button', { name: 'Новая доска' }).click()
-  await expect(page.getByRole('heading', { name: 'Чистая доска' })).toBeVisible()
-  await expect(page.getByRole('status')).toHaveText('Сохранено')
+  await page.getByRole('button', { name: 'Нова дошка' }).click()
+  await expect(page.getByRole('heading', { name: 'Чиста дошка' })).toBeVisible()
+  await expect(page.getByRole('status')).toHaveText('Збережено')
   return page.url()
 }
 async function drag(page: Page, tool: string, from: [number, number], to: [number, number]) {
@@ -28,7 +28,7 @@ const texts = async (page: Page, url: string) => (await shapes(page, url)).map((
 async function other(browser: Browser, url: string) {
   const page = await (await browser.newContext()).newPage()
   await page.goto(url)
-  await expect(page.getByRole('status')).toHaveText(/Сохранено|Только просмотр/)
+  await expect(page.getByRole('status')).toHaveText(/Збережено|Лише перегляд/)
   return page
 }
 /** How many pixels of the picture are not the empty board. */
@@ -41,11 +41,11 @@ const painted = (page: Page) => page.locator('canvas').evaluate((c: HTMLCanvasEl
 
 test('two people draw on one board and work without a connection', async ({ page, browser }) => {
   const url = await newBoard(page)
-  await page.getByRole('button', { name: 'Красный' }).click()
+  await page.getByRole('button', { name: 'Червоний' }).click()
   await drag(page, 'r', [300, 250], [500, 380])
-  await page.keyboard.type('Идея')
+  await page.keyboard.type('Ідея')
   await page.keyboard.press('Escape')
-  await expect.poll(() => texts(page, url)).toEqual(['Идея'])
+  await expect.poll(() => texts(page, url)).toEqual(['Ідея'])
 
   const friend = await other(browser, url)
   await expect.poll(() => painted(friend)).toBeGreaterThan(300)
@@ -55,18 +55,18 @@ test('two people draw on one board and work without a connection', async ({ page
   await friend.context().setOffline(true)
   await friend.evaluate(() => dispatchEvent(new Event('offline')))
   await drag(friend, 'n', [820, 460], [960, 590])
-  await friend.keyboard.type('Без сети')
+  await friend.keyboard.type('Без мережі')
   await friend.keyboard.press('Escape')
   await drag(page, 'o', [600, 200], [780, 300])
-  await page.keyboard.type('Со связью')
+  await page.keyboard.type('Зі зв’язком')
   await page.keyboard.press('Escape')
-  await expect.poll(() => texts(page, url)).toEqual(['Идея', 'Со связью'])
+  await expect.poll(() => texts(page, url)).toEqual(['Ідея', 'Зі зв’язком'])
 
   // Even closing and opening the page without a connection loses nothing.
   await friend.reload()
-  await expect(friend.getByRole('status')).toContainText('Нет связи')
+  await expect(friend.getByRole('status')).toContainText('Немає зв’язку')
   await friend.context().setOffline(false)
-  await expect.poll(() => texts(page, url), { timeout: 20_000 }).toEqual(['Без сети', 'Идея', 'Со связью'])
+  await expect.poll(() => texts(page, url), { timeout: 20_000 }).toEqual(['Ідея', 'Без мережі', 'Зі зв’язком'])
 })
 
 test('undo, copy, move and delete', async ({ page }) => {
@@ -82,9 +82,9 @@ test('undo, copy, move and delete', async ({ page }) => {
   await page.keyboard.press('Control+Shift+z')
   await expect.poll(count).toBe(2)
   await page.keyboard.press('Control+a')
-  await page.getByRole('button', { name: 'Удалить' }).click()
+  await page.getByRole('button', { name: 'Видалити' }).click()
   await expect.poll(count).toBe(0)
-  await page.getByRole('button', { name: 'Отменить' }).click()
+  await page.getByRole('button', { name: 'Скасувати' }).click()
   await expect.poll(count).toBe(2)
 
   const sum = async () => (await shapes(page, url)).reduce((n, s) => n + (s.x as number), 0)
@@ -96,30 +96,30 @@ test('undo, copy, move and delete', async ({ page }) => {
 test('a board is saved into a file and opened on another board', async ({ page, browser }) => {
   await newBoard(page)
   await drag(page, 'r', [300, 250], [500, 380])
-  await page.keyboard.type('Идея')
+  await page.keyboard.type('Ідея')
   await page.keyboard.press('Escape')
   await drag(page, 'p', [560, 260], [700, 360])
-  await page.getByRole('button', { name: 'Сохранить', exact: true }).click()
+  await page.getByRole('button', { name: 'Зберегти', exact: true }).click()
   const lines = page.waitForEvent('download')
-  await page.getByRole('button', { name: 'Чертёж SVG' }).click()
+  await page.getByRole('button', { name: 'Креслення SVG' }).click()
   const svg = await readFile(await (await lines).path(), 'utf8')
-  expect(svg).toContain('>Идея</tspan>')
+  expect(svg).toContain('>Ідея</tspan>')
   expect(svg.match(/font\/woff2;base64,/g)).toHaveLength(2)
   const saved = page.waitForEvent('download')
-  await page.getByRole('button', { name: 'Файл доски' }).click()
+  await page.getByRole('button', { name: 'Файл дошки' }).click()
   const path = await (await saved).path()
 
   const second = await (await browser.newContext()).newPage()
   const url = await newBoard(second)
   await drag(second, 'o', [300, 250], [400, 380])
-  await second.getByRole('button', { name: 'Сохранить', exact: true }).click()
+  await second.getByRole('button', { name: 'Зберегти', exact: true }).click()
   const chooser = second.locator('input[type=file]')
   await chooser.setInputFiles({ name: 'x.json', mimeType: 'application/json', buffer: Buffer.from('{"doska":1,"shapes":[{"id":"a","kind":"virus"}]}') })
-  await expect(second.getByRole('alert')).toContainText('Файл повреждён')
+  await expect(second.getByRole('alert')).toContainText('Файл пошкоджено')
   await chooser.setInputFiles(path)
-  await expect(second.getByRole('heading', { name: 'Сохранить доску' })).toBeHidden()
+  await expect(second.getByRole('heading', { name: 'Зберегти дошку' })).toBeHidden()
   await expect.poll(async () => (await shapes(second, url)).map((s) => s.kind).sort()).toEqual(['ellipse', 'pen', 'rect'])
-  expect(await texts(second, url)).toEqual(['Идея'])
+  expect(await texts(second, url)).toEqual(['Ідея'])
   await second.keyboard.press('Control+z') // everything from the file is one step
   await expect.poll(async () => (await shapes(second, url)).length).toBe(1)
 })
@@ -129,7 +129,7 @@ test('a link without the key only shows', async ({ page, browser }) => {
   await drag(page, 'p', [300, 250], [600, 400])
   await expect.poll(async () => (await shapes(page, url)).length).toBe(1)
   const viewer = await other(browser, url.split('#')[0]!)
-  await expect(viewer.getByText('Вы смотрите')).toBeVisible()
+  await expect(viewer.getByText('Ви лише дивитеся')).toBeVisible()
   await expect(viewer.getByRole('toolbar')).toHaveCount(0)
   await drag(viewer, 'r', [300, 250], [500, 380])
   await viewer.waitForTimeout(500)
@@ -148,12 +148,12 @@ test('the secret of the owner is out of reach of scripts, an old one is moved', 
   await page.context().clearCookies()
   await page.evaluate(([key, value]) => localStorage.setItem(key!, JSON.stringify(value)), [`doska-owner:${id}`, cookie!.value])
   await page.reload()
-  const change = page.getByRole('button', { name: 'Сменить ссылку для рисования' })
-  await page.getByRole('button', { name: 'Поделиться' }).click()
+  const change = page.getByRole('button', { name: 'Змінити посилання для малювання' })
+  await page.getByRole('button', { name: 'Поділитися' }).click()
   await expect(change).toBeVisible()
   expect(await page.evaluate((id) => localStorage.getItem(`doska-owner:${id}`), id)).toBeNull()
   await page.reload()
-  await page.getByRole('button', { name: 'Поделиться' }).click()
+  await page.getByRole('button', { name: 'Поділитися' }).click()
   await expect(change).toBeVisible()
   expect((await all())[0]!.httpOnly).toBe(true)
 })
@@ -164,28 +164,28 @@ test('the owner changes the link: the old one only shows, and nothing drawn is l
   await drag(friend, 'r', [300, 250], [500, 380])
   await friend.keyboard.press('Escape')
   await expect.poll(async () => (await shapes(page, url)).length).toBe(1)
-  await friend.getByRole('button', { name: 'Поделиться' }).click()
-  await expect(friend.getByRole('button', { name: 'Сменить ссылку' })).toHaveCount(0) // a guest cannot lock out the owner
-  await friend.getByRole('button', { name: 'Закрыть', exact: true }).click()
+  await friend.getByRole('button', { name: 'Поділитися' }).click()
+  await expect(friend.getByRole('button', { name: 'Змінити посилання' })).toHaveCount(0) // a guest cannot lock out the owner
+  await friend.getByRole('button', { name: 'Закрити', exact: true }).click()
   await friend.context().setOffline(true)
   await friend.evaluate(() => dispatchEvent(new Event('offline')))
   await drag(friend, 'o', [600, 250], [760, 380])
   await friend.keyboard.press('Escape')
 
-  await page.getByRole('button', { name: 'Поделиться' }).click()
-  await page.getByRole('button', { name: 'Сменить ссылку для рисования' }).click()
-  await page.getByRole('button', { name: 'Сменить ссылку' }).click()
-  await expect(page.getByText('Готово: старая ссылка')).toBeVisible()
-  const fresh = await page.getByLabel('Рисовать вместе').inputValue()
+  await page.getByRole('button', { name: 'Поділитися' }).click()
+  await page.getByRole('button', { name: 'Змінити посилання для малювання' }).click()
+  await page.getByRole('button', { name: 'Змінити посилання' }).click()
+  await expect(page.getByText('Готово: старе посилання')).toBeVisible()
+  const fresh = await page.getByLabel('Малювати разом').inputValue()
   expect(fresh).not.toBe(url)
   expect(page.url()).toBe(fresh)
-  await page.getByRole('button', { name: 'Закрыть', exact: true }).click()
+  await page.getByRole('button', { name: 'Закрити', exact: true }).click()
   await drag(page, 'n', [300, 450], [420, 560]) // the owner goes on
   await page.keyboard.press('Escape')
   await expect.poll(async () => (await shapes(page, url)).length).toBe(2)
 
   await friend.context().setOffline(false)
-  await expect(friend.getByText('откройте новую ссылку')).toBeVisible({ timeout: 20_000 })
+  await expect(friend.getByText('відкрийте нове посилання')).toBeVisible({ timeout: 20_000 })
   await expect(friend.getByRole('toolbar')).toHaveCount(0)
   expect(await shapes(page, url)).toHaveLength(2)
   await friend.goto(fresh) // the same page with another key
@@ -195,14 +195,14 @@ test('the owner changes the link: the old one only shows, and nothing drawn is l
 
 test('guests draw, and time goes back', async ({ page }) => {
   const url = await newBoard(page)
-  await page.getByRole('button', { name: 'Позвать гостей' }).click()
+  await page.getByRole('button', { name: 'Покликати гостей' }).click()
   await expect(page.locator('.people li')).toHaveCount(4)
   await expect.poll(async () => (await shapes(page, url)).length, { timeout: 40_000 }).toBeGreaterThan(8)
   await expect(page.locator('.people li')).toHaveCount(1, { timeout: 40_000 })
   const full = (await shapes(page, url)).length
-  await page.getByRole('button', { name: 'История' }).click()
+  await page.getByRole('button', { name: 'Історія' }).click()
   await page.getByRole('slider').fill('6')
-  await page.getByRole('button', { name: 'Вернуть эту' }).click()
+  await page.getByRole('button', { name: 'Повернути цю' }).click()
   await expect.poll(async () => (await shapes(page, url)).length).toBeLessThan(6)
   await page.keyboard.press('Control+z') // the return is one step of undo
   await expect.poll(async () => (await shapes(page, url)).length).toBe(full)
@@ -212,27 +212,27 @@ test('phone: no sideways scroll, every tool can be reached; the theme is kept', 
   const page = await (await browser.newContext({ viewport: { width: 360, height: 740 }, hasTouch: true, colorScheme: 'light' })).newPage()
   await page.goto('/')
   expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(360)
-  await page.getByRole('button', { name: 'Новая доска' }).click()
+  await page.getByRole('button', { name: 'Нова дошка' }).click()
   await expect(page.getByRole('toolbar')).toBeVisible()
   expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(360)
-  await page.getByRole('button', { name: 'Фиолетовый' }).tap()
-  const share = (await page.getByRole('button', { name: 'Поделиться' }).boundingBox())!
+  await page.getByRole('button', { name: 'Фіолетовий' }).tap()
+  const share = (await page.getByRole('button', { name: 'Поділитися' }).boundingBox())!
   expect(share.x + share.width).toBeLessThanOrEqual(360)
-  await page.getByRole('button', { name: 'Меловая доска' }).click()
+  await page.getByRole('button', { name: 'Крейдяна дошка' }).click()
   await page.reload()
   await expect(page.locator('html')).toHaveAttribute('data-theme', 'dark')
 })
 
 test('a wrong link says so', async ({ page }) => {
   await page.goto('/b/aaaaaaaaaaaaaaaa')
-  await expect(page.getByRole('heading', { name: 'Такой доски нет' })).toBeVisible()
+  await expect(page.getByRole('heading', { name: 'Такої дошки немає' })).toBeVisible()
 })
 
 test('every screen has room for the tools, the hint and the share button', async ({ page }) => {
   await newBoard(page)
   for (const [width, height] of [[320, 640], [390, 844], [844, 390], [768, 1024], [1024, 768], [2560, 1440]] as const) {
     await page.setViewportSize({ width, height })
-    for (const name of ['Поделиться', 'Позвать гостей', 'Выбрать и двигать']) {
+    for (const name of ['Поділитися', 'Покликати гостей', 'Вибрати й рухати']) {
       const button = page.getByRole('button', { name })
       await expect(button, `${name} ${width}x${height}`).toBeInViewport({ ratio: 1 })
       await button.click({ trial: true, timeout: 3000 }) // nothing lies over it
@@ -249,6 +249,6 @@ test('a drawing made without a connection survives closing the page at once', as
     await page.reload() // not a moment to save calmly
     await page.context().setOffline(false)
     await expect.poll(async () => (await shapes(page, url)).length, { message: `drawing ${i}`, timeout: 15_000, intervals: [700] }).toBe(i)
-    await expect(page.getByRole('status')).toHaveText('Сохранено')
+    await expect(page.getByRole('status')).toHaveText('Збережено')
   }
 })

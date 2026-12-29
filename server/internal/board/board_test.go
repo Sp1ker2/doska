@@ -178,7 +178,7 @@ func connect(t *testing.T, url, board, key string, since int64) *person {
 	conn.SetReadLimit(-1)
 	t.Cleanup(func() { conn.CloseNow() })
 	p := &person{t: t, conn: conn, seq: since}
-	p.send(map[string]any{"key": key, "since": since, "id": "me", "name": "Аня"})
+	p.send(map[string]any{"key": key, "since": since, "id": "me", "name": "Оля"})
 	p.until("ready")
 	return p
 }
@@ -232,12 +232,12 @@ func TestPeopleOnDifferentServers(t *testing.T) {
 	ann, bob := connect(t, one, id, key, 0), connect(t, two, id, key, 0)
 	ann.send(map[string]any{"t": "changes", "changes": []Change{change("ann", 1, "s", `{"x":5}`)}})
 	for _, p := range []*person{ann, bob} { // the author gets it too: this is the confirmation
-		if m := p.until("changes"); m.Changes[0].Author != "Аня" || m.Changes[0].Actor != "ann" {
+		if m := p.until("changes"); m.Changes[0].Author != "Оля" || m.Changes[0].Actor != "ann" {
 			t.Errorf("got %+v", m)
 		}
 	}
 	bob.send(map[string]any{"t": "here", "x": 1, "y": 2})
-	if m := ann.until("here"); m.Name != "Аня" {
+	if m := ann.until("here"); m.Name != "Оля" {
 		t.Errorf("got %+v", m)
 	}
 	ann.send(map[string]any{"t": "changes", "changes": []Change{change("ann", 1, "s", `{"x":5}`)}})

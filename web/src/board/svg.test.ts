@@ -30,5 +30,5 @@ test('a text from the board cannot become a part of the document', () => {
 
 test('signs that would break the file are thrown away, others stay', () => {
   expect(safe('а\u0000б\u001b\ud800в\uffff')).toBe('абв')
-  expect(safe('😀\tё "&"')).toBe('😀 ё &#34;&#38;&#34;')
+  expect(safe('😀\tї "&"')).toBe('😀 ї &#34;&#38;&#34;')
 })

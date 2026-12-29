@@ -177,16 +177,16 @@ test('long drawings go in parcels that the server takes', () => {
 
 test('work without a connection survives closing the page', async () => {
   const before = await opened('b2')
-  before.sync.change('s', { kind: 'note', x: 1, text: 'привет' })
+  before.sync.change('s', { kind: 'note', x: 1, text: 'привіт' })
   before.sync.change('s', { x: 2 })
   before.sync.close()
   await wait(50)
   const after = await opened('b2')
-  expect(after.sync.doc.get('s')).toMatchObject({ x: 2, text: 'привет' })
+  expect(after.sync.doc.get('s')).toMatchObject({ x: 2, text: 'привіт' })
   after.socket().open()
   const sent = new Doc()
   after.socket().changes().forEach((c) => sent.merge(c))
-  expect(sent.get('s')).toMatchObject({ kind: 'note', x: 2, text: 'привет' })
+  expect(sent.get('s')).toMatchObject({ kind: 'note', x: 2, text: 'привіт' })
   after.sync.close()
 })
 

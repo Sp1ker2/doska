@@ -10,7 +10,7 @@ function board(shapes: Record<string, Patch>) {
 
 test('a board comes back from its file, without what was erased', () => {
   const doc = board({
-    b: { kind: 'note', x: 5, y: 6, w: 100, h: 80, text: 'Идея «раз»\n😀', color: 'red', z: 2 }, a: { kind: 'rect', x: 0, y: 0, w: 10, h: 10, z: 1 },
+    b: { kind: 'note', x: 5, y: 6, w: 100, h: 80, text: 'Ідея «раз»\n😀', color: 'red', z: 2 }, a: { kind: 'rect', x: 0, y: 0, w: 10, h: 10, z: 1 },
     c: { kind: 'arrow', from: 'a', to: 'b', z: 3 }, d: { kind: 'pen', points: [0, 0, 3.5, 4], z: 4 }, e: { kind: 'rect', gone: true },
   })
   const shapes = unpack(pack(doc))

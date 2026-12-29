@@ -24,7 +24,7 @@ test('both pages get every change once and in one order', async () => {
   const [a, b] = pages()
   const board = await a.store.create()
   const [ann, bob] = [person(a, board, 'ann'), person(b, board, 'bob')]
-  await Promise.all(Array.from({ length: 40 }, (_, i) => (i % 2 ? a : b).draw(board.id, board.key, 'Кто-то', [change(i % 2 ? 'ann' : 'bob', i + 1)])))
+  await Promise.all(Array.from({ length: 40 }, (_, i) => (i % 2 ? a : b).draw(board.id, board.key, 'Хтось', [change(i % 2 ? 'ann' : 'bob', i + 1)])))
   await expect.poll(() => [ann.changes().length, bob.changes().length]).toEqual([40, 40])
   expect(ann.changes().map((c) => c.seq)).toEqual(Array.from({ length: 40 }, (_, i) => i + 1))
   expect(bob.changes()).toEqual(ann.changes())
