@@ -1,3 +1,4 @@
+import { readFile } from 'node:fs/promises'
 import { expect, test, type Browser, type Page } from '@playwright/test'
 
 async function newBoard(page: Page) {
@@ -99,6 +100,11 @@ test('a board is saved into a file and opened on another board', async ({ page, 
   await page.keyboard.press('Escape')
   await drag(page, 'p', [560, 260], [700, 360])
   await page.getByRole('button', { name: 'Сохранить', exact: true }).click()
+  const lines = page.waitForEvent('download')
+  await page.getByRole('button', { name: 'Чертёж SVG' }).click()
+  const svg = await readFile(await (await lines).path(), 'utf8')
+  expect(svg).toContain('>Идея</tspan>')
+  expect(svg.match(/font\/woff2;base64,/g)).toHaveLength(2)
   const saved = page.waitForEvent('download')
   await page.getByRole('button', { name: 'Файл доски' }).click()
   const path = await (await saved).path()
