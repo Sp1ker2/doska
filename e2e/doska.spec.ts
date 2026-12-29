@@ -92,6 +92,32 @@ test('undo, copy, move and delete', async ({ page }) => {
   await expect.poll(sum).toBe(before + 100)
 })
 
+test('a board is saved into a file and opened on another board', async ({ page, browser }) => {
+  await newBoard(page)
+  await drag(page, 'r', [300, 250], [500, 380])
+  await page.keyboard.type('Идея')
+  await page.keyboard.press('Escape')
+  await drag(page, 'p', [560, 260], [700, 360])
+  await page.getByRole('button', { name: 'Сохранить', exact: true }).click()
+  const saved = page.waitForEvent('download')
+  await page.getByRole('button', { name: 'Файл доски' }).click()
+  const path = await (await saved).path()
+
+  const second = await (await browser.newContext()).newPage()
+  const url = await newBoard(second)
+  await drag(second, 'o', [300, 250], [400, 380])
+  await second.getByRole('button', { name: 'Сохранить', exact: true }).click()
+  const chooser = second.locator('input[type=file]')
+  await chooser.setInputFiles({ name: 'x.json', mimeType: 'application/json', buffer: Buffer.from('{"doska":1,"shapes":[{"id":"a","kind":"virus"}]}') })
+  await expect(second.getByRole('alert')).toContainText('Файл повреждён')
+  await chooser.setInputFiles(path)
+  await expect(second.getByRole('heading', { name: 'Сохранить доску' })).toBeHidden()
+  await expect.poll(async () => (await shapes(second, url)).map((s) => s.kind).sort()).toEqual(['ellipse', 'pen', 'rect'])
+  expect(await texts(second, url)).toEqual(['Идея'])
+  await second.keyboard.press('Control+z') // everything from the file is one step
+  await expect.poll(async () => (await shapes(second, url)).length).toBe(1)
+})
+
 test('a link without the key only shows', async ({ page, browser }) => {
   const url = await newBoard(page)
   await drag(page, 'p', [300, 250], [600, 400])
