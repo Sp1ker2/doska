@@ -27,6 +27,7 @@ export interface Props {
   to: string
   points: number[]
 }
+const names: readonly string[] = ['kind', 'color', 'size', 'x', 'y', 'w', 'h', 'x2', 'y2', 'z', 'filled', 'gone', 'text', 'from', 'to', 'points'] satisfies (keyof Props)[]
 export type Patch = Partial<Props>
 export type Shape = Patch & { id: string; kind: Kind }
 
@@ -88,6 +89,8 @@ export class Doc {
     const old = shape.get(prop)
     if (old && (old.clock > clock || (old.clock === clock && old.actor >= actor))) return false
     shape.set(prop, { value, clock, actor })
+    // A name that this version does not know is kept for others, but never becomes a part of a shape.
+    if (!names.includes(prop)) return false
     // A new object every time: renderers cache pictures by identity.
     this.shapes.set(id, { ...this.shapes.get(id), id, [prop]: value } as Shape)
     this.sorted = null

@@ -216,3 +216,14 @@ test('a refusal is final, a lost connection is not', async () => {
   expect(FakeSocket.all).toHaveLength(1)
   sync.close()
 })
+
+test('a strange name in a change does not become a part of a shape, but is kept for others', () => {
+  const doc = new Doc()
+  doc.merge({ actor: 'a', clock: 1, shape: 's', set: { kind: 'rect', x: 5 } })
+  const set = JSON.parse('{ "__proto__": { "x": 7 }, "constructor": 1, "shadow": 2, "x": 6 }')
+  doc.merge({ actor: 'b', clock: 2, shape: 's', set })
+  const shape = doc.get('s')!
+  expect(shape).toEqual({ id: 's', kind: 'rect', x: 6 })
+  expect(Object.getPrototypeOf(shape)).toBe(Object.prototype)
+  expect(doc.save(0).values).toContainEqual({ s: 's', p: 'shadow', v: 2, c: 2, a: 'b' })
+})
