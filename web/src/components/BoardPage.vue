@@ -422,4 +422,5 @@ dialog .alone { margin: -8px 0 18px; }
   .home { font-size: 26px; margin-right: 4px; }
   .side .primary { padding: 10px 14px; }
 }
+@media (max-width: 360px) { .people li:not(.me) { display: none; } header { gap: 4px; } }
 </style>
