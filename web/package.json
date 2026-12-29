@@ -9,8 +9,8 @@
     "test": "vitest run"
   },
   "dependencies": {
-    "@fontsource-variable/onest": "^5.2.0",
-    "@fontsource/neucha": "^5.2.0",
+    "@fontsource-variable/onest": "^6.0.0",
+    "@fontsource/neucha": "^6.0.0",
     "vue": "^3.5.48"
   },
   "devDependencies": {
@@ -18,7 +18,7 @@
     "@vitejs/plugin-vue": "^6.1.2",
     "fake-indexeddb": "^6.0.0",
     "happy-dom": "^21.0.4",
-    "typescript": "~6.0.3",
+    "typescript": "~7.1.2",
     "vite": "^8.4.6",
     "vitest": "^5.1.2",
     "vue-tsc": "^3.4.5"
