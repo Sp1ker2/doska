@@ -17,16 +17,16 @@ export class Guests {
     let noted = (_: string) => {}
     const site = new Promise<string>((done) => (noted = done))
     void Promise.allSettled([
-      scheme(meet('Инженер Мила', 205, -60, 300, 1e6), x, y, noted),
-      cat(meet('Художник Лев', 20, 900, -60, 2e6), x + 800, y + 360),
-      review(meet('Редактор Ян', 130, 400, 560, 3e6), x, y + 330, site),
+      scheme(meet('Інженерка Соломія', 205, -60, 300, 1e6), x, y, noted),
+      cat(meet('Художник Остап', 20, 900, -60, 2e6), x + 800, y + 360),
+      review(meet('Редактор Тарас', 130, 400, 560, 3e6), x, y + 330, site),
     ]).then(() => this.busy.delete(board))
     return true
   }
 }
 
 async function scheme(g: Guest, x: number, y: number, noted: (id: string) => void) {
-  const user = await g.box('ellipse', x, y + 20, 150, 90, 'violet', 'Ты')
+  const user = await g.box('ellipse', x, y + 20, 150, 90, 'violet', 'Ви')
   const site = await g.box('rect', x + 240, y, 170, 130, 'blue', 'Сервер')
   const base = await g.box('rect', x + 520, y + 20, 150, 90, 'green', 'База')
   await g.arrow(user, site, x + 150, y + 65, x + 240, y + 65)
@@ -38,8 +38,8 @@ async function scheme(g: Guest, x: number, y: number, noted: (id: string) => voi
 
 async function review(g: Guest, x: number, y: number, noted: Promise<string>) {
   await g.glide(x + 40, y + 60, 1500)
-  const first = await g.box('note', x, y, 170, 150, 'yellow', 'Правки видны всем сразу')
-  const second = await g.box('note', x + 200, y, 170, 150, 'orange', 'Без сети тоже можно: потом всё сойдётся')
+  const first = await g.box('note', x, y, 170, 150, 'yellow', 'Зміни одразу видно всім')
+  const second = await g.box('note', x + 200, y, 170, 150, 'orange', 'Можна й без мережі: потім усе зійдеться')
   const site = await noted
   // Tidies up: moves a note and repaints the box of somebody else.
   await g.glide(x + 280, y + 70, 600)
@@ -50,7 +50,7 @@ async function review(g: Guest, x: number, y: number, noted: Promise<string>) {
   await g.glide(x + 320, y - 260, 900)
   await g.change(site, { color: 'red', filled: true })
   await wait(500)
-  await g.change(first, { text: 'Правки видны всем сразу!' })
+  await g.change(first, { text: 'Зміни одразу видно всім!' })
   await g.glide(x + 200, y + 240, 700)
   g.leave()
 }
@@ -74,7 +74,7 @@ async function cat(g: Guest, x: number, y: number) {
     ['ink', [x + 60, y + 28, x + 100, y + 32, x + 136, y + 40]],
   ]
   for (const [color, points] of strokes) await g.pen(color, points)
-  await g.box('text', x - 70, y + 110, 200, 40, 'ink', 'Мяу!')
+  await g.box('text', x - 70, y + 110, 200, 40, 'ink', 'Няв!')
   await g.glide(x + 160, y + 140, 700)
   g.leave()
 }

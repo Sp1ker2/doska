@@ -29,17 +29,17 @@ pen('green', ring(cx + 45, cy - 16, 13, 18, 0, 6.3, 16), 0.4)
 pen('red', [cx - 11, cy + 18, cx + 11, cy + 18, cx, cy + 31, cx - 11, cy + 18], 0.3)
 pen('ink', [...ring(cx - 19, cy + 33, 19, 17, 3.14, 0, 10), ...ring(cx + 19, cy + 33, 19, 17, 3.14, 0, 10)], 0.6)
 for (const side of [-1, 1]) for (const [y1, y2] of [[20, 6], [36, 46]] as const) pen('ink', [cx + side * 76, cy + y1, cx + side * 172, cy + y2], 0.25)
-add(0, 0.3, { kind: 'text', color: 'ink', x: cx - 38, y: cy + 118, w: 200, h: 40 }, 'Мяу!')
+add(0, 0.3, { kind: 'text', color: 'ink', x: cx - 38, y: cy + 118, w: 200, h: 40 }, 'Няв!')
 
-add(1, 0.7, { kind: 'rect', color: 'blue', x: 40, y: 40, w: 180, h: 110, size: 's' }, 'Идея')
-add(1, 0.8, { kind: 'diamond', color: 'violet', x: 330, y: 20, w: 200, h: 150, size: 's' }, 'Всем нравится?')
+add(1, 0.7, { kind: 'rect', color: 'blue', x: 40, y: 40, w: 180, h: 110, size: 's' }, 'Ідея')
+add(1, 0.8, { kind: 'diamond', color: 'violet', x: 330, y: 20, w: 200, h: 150, size: 's' }, 'Усім до вподоби?')
 add(1, 0.4, { kind: 'arrow', color: 'ink', x: 220, y: 95, x2: 330, y2: 95, size: 's' })
-add(1, 0.7, { kind: 'ellipse', color: 'green', x: 540, y: 250, w: 200, h: 110, size: 's', filled: true }, 'Делаем!')
+add(1, 0.7, { kind: 'ellipse', color: 'green', x: 540, y: 250, w: 200, h: 110, size: 's', filled: true }, 'Робимо!')
 add(1, 0.5, { kind: 'arrow', color: 'ink', x: 480, y: 140, x2: 590, y2: 250, size: 's' })
-const note = add(1, 0.5, { kind: 'note', color: 'yellow', x: 420, y: 330, w: 170, h: 150, size: 's' }, 'Кота оставляем')
+const note = add(1, 0.5, { kind: 'note', color: 'yellow', x: 420, y: 330, w: 170, h: 150, size: 's' }, 'Кота лишаємо')
 note.move = { at: clock[1]! + 0.5, dx: 110, dy: 85 }
 
-const people = [{ name: 'Лев', hue: 20 }, { name: 'Мила', hue: 205 }]
+const people = [{ name: 'Остап', hue: 20 }, { name: 'Соломія', hue: 205 }]
 const ease = (t: number) => t * t * (3 - 2 * t)
 
 export function story(t: number) {

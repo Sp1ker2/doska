@@ -148,14 +148,14 @@ async function inviteGuests() {
   const place = box ? { x: box.x + box.w + 160, y: box.y } : { x: x + Math.max(60, w / 2 - 480), y: y + 90 }
   try {
     const answer = await fetch(`/api/boards/${props.id}/guests`, { method: 'POST', body: JSON.stringify({ key: key.value, X: Math.round(place.x), Y: Math.round(place.y) }) })
-    if (answer.status === 409) notice.value = 'Гости уже рисуют'
+    if (answer.status === 409) notice.value = 'Гості вже малюють'
     else if (!answer.ok) throw new Error()
     else {
       placed = true
       editor.fit({ x: place.x - 60, y: place.y - 90, w: 1000, h: 640 })
     }
   } catch {
-    notice.value = 'Гости не пришли. Повторите, когда появится связь.'
+    notice.value = 'Гості не прийшли. Спробуйте ще раз, коли з’явиться зв’язок.'
   }
 }
 async function openHistory() {
@@ -164,7 +164,7 @@ async function openHistory() {
   try {
     history.value = await History.load(props.id)
   } catch {
-    notice.value = 'История не загрузилась. Повторите, когда появится связь.'
+    notice.value = 'Історія не завантажилася. Спробуйте ще раз, коли з’явиться зв’язок.'
   }
 }
 function showPast(count: number | null) {
@@ -196,23 +196,23 @@ async function openFile(file?: File | null) {
   wrongFile.value = ''
   if (!file || !canDraw.value || history.value) return
   try {
-    if (file.size > MAX_FILE) throw new BadFile('Файл слишком большой.')
+    if (file.size > MAX_FILE) throw new BadFile('Файл завеликий.')
     const shapes = unpack(await file.text())
-    if (!shapes.length) throw new BadFile('В файле пустая доска.')
+    if (!shapes.length) throw new BadFile('У файлі порожня дошка.')
     finish()
     placed = true
     editor.insert(shapes)
     keep.value!.close()
   } catch (e) {
-    wrongFile.value = e instanceof BadFile ? e.message : 'Файл не прочитался.'
+    wrongFile.value = e instanceof BadFile ? e.message : 'Не вдалося прочитати файл.'
     if (!keep.value!.open) keep.value!.showModal()
   } finally {
     chooser.value!.value = '' // the same file can be chosen again
   }
 }
 const links = computed(() => [
-  { name: 'Рисовать вместе', url: location.origin + link(props.id, key.value) },
-  { name: 'Только смотреть', url: location.origin + link(props.id) },
+  { name: 'Малювати разом', url: location.origin + link(props.id, key.value) },
+  { name: 'Лише дивитися', url: location.origin + link(props.id) },
 ].slice(canDraw.value && key.value ? 0 : 1))
 // Only whoever made the board, and only in the browser where it was made.
 const mine = ref(false)
@@ -252,56 +252,56 @@ function renamed(e: Event) {
 }
 
 const statusText = computed(() => {
-  if (known.value && !canDraw.value && status.value === 'online') return unsent.value ? 'Не отправлено' : 'Только просмотр'
+  if (known.value && !canDraw.value && status.value === 'online') return unsent.value ? 'Не надіслано' : 'Лише перегляд'
   switch (status.value) {
-    case 'online': return unsent.value ? 'Сохраняем…' : 'Сохранено'
-    case 'connecting': return 'Соединяемся…'
-    default: return unsent.value ? 'Нет связи. Рисуйте, всё отправится потом' : 'Нет связи. Можно рисовать дальше'
+    case 'online': return unsent.value ? 'Зберігаємо…' : 'Збережено'
+    case 'connecting': return 'З’єднуємося…'
+    default: return unsent.value ? 'Немає зв’язку. Малюйте, усе надішлеться потім' : 'Немає зв’язку. Можна малювати далі'
   }
 })
 const trouble = computed(() => ({
-  missing: ['Такой доски нет', 'Проверьте ссылку: возможно, она скопирована не целиком.'],
-  full: ['На доске нет места', 'Здесь уже слишком много людей или рисунков. Создайте новую доску.'],
-  refused: ['Доску пришлось остановить', 'Последние изменения не удалось сохранить. Обновите страницу.'],
+  missing: ['Такої дошки немає', 'Перевірте посилання: можливо, його скопійовано не повністю.'],
+  full: ['На дошці немає місця', 'Тут уже забагато людей або малюнків. Створіть нову дошку.'],
+  refused: ['Дошку довелося зупинити', 'Останні зміни не вдалося зберегти. Оновіть сторінку.'],
 }[status.value as string]))
 watch(status, (s) => s === 'missing' && forget(props.id))
 </script>
 
 <template>
   <main @dragover.prevent @drop.prevent="openFile($event.dataTransfer?.files[0])">
-    <h1 class="sr">Доска</h1>
-    <canvas ref="canvas" aria-label="Доска для рисования"></canvas>
-    <textarea v-if="editing" ref="input" :style="editing.style" aria-label="Текст фигуры" maxlength="2000" spellcheck="false"
+    <h1 class="sr">Дошка</h1>
+    <canvas ref="canvas" aria-label="Дошка для малювання"></canvas>
+    <textarea v-if="editing" ref="input" :style="editing.style" aria-label="Текст фігури" maxlength="2000" spellcheck="false"
       @input="typed" @blur="finish" @keydown.esc.stop="finish"></textarea>
 
     <header>
       <div class="side">
-        <a class="home" :href="home">Доска</a>
+        <a class="home" :href="home">Дошка</a>
         <p class="status" :class="{ off: status === 'offline' }" role="status">{{ statusText }}</p>
       </div>
       <div class="side">
-        <ul class="people" aria-label="Кто здесь">
+        <ul class="people" aria-label="Хто тут">
           <li v-for="p in ui.people.slice(0, 5)" :key="p.id" :title="p.name" :style="{ '--hue': p.hue }">{{ p.name.split(' ').at(-1)![0] }}</li>
           <li v-if="ui.people.length > 5" class="more">+{{ ui.people.length - 5 }}</li>
-          <li class="me" :title="`${me.name}, это вы`" :style="{ '--hue': me.hue }">{{ me.name[0] }}</li>
+          <li class="me" :title="`${me.name}, це ви`" :style="{ '--hue': me.hue }">{{ me.name[0] }}</li>
         </ul>
-        <button v-if="wire" type="button" class="quiet wide" @click="wire.plug(!wire.on)">{{ wire.on ? 'Отключить связь' : 'Включить связь' }}</button>
-        <button type="button" class="quiet wide" @click="openHistory">История</button>
-        <button type="button" class="quiet wide" @click="keep!.showModal()">Сохранить</button>
-        <button type="button" class="quiet icon" :aria-label="dark ? 'Маркерная доска' : 'Меловая доска'" :title="dark ? 'Маркерная доска' : 'Меловая доска'" @click="toggleTheme"><Icon :name="dark ? 'sun' : 'moon'" /></button>
-        <button type="button" class="primary" @click="share!.showModal()">Поделиться</button>
+        <button v-if="wire" type="button" class="quiet wide" @click="wire.plug(!wire.on)">{{ wire.on ? 'Вимкнути зв’язок' : 'Увімкнути зв’язок' }}</button>
+        <button type="button" class="quiet wide" @click="openHistory">Історія</button>
+        <button type="button" class="quiet wide" @click="keep!.showModal()">Зберегти</button>
+        <button type="button" class="quiet icon" :aria-label="dark ? 'Маркерна дошка' : 'Крейдяна дошка'" :title="dark ? 'Маркерна дошка' : 'Крейдяна дошка'" @click="toggleTheme"><Icon :name="dark ? 'sun' : 'moon'" /></button>
+        <button type="button" class="primary" @click="share!.showModal()">Поділитися</button>
       </div>
     </header>
 
     <section v-if="trouble" class="middle card">
       <h2>{{ trouble[0] }}</h2>
       <p>{{ trouble[1] }}</p>
-      <a class="primary" :href="home">На главную</a>
+      <a class="primary" :href="home">На головну</a>
     </section>
     <section v-else-if="ui.empty && canDraw && !history && !editing" class="middle hint">
-      <h2>Чистая доска</h2>
-      <p>Возьмите мел внизу и рисуйте. Или посмотрите, как это выглядит вместе.</p>
-      <button type="button" class="primary" @click="inviteGuests">Позвать гостей</button>
+      <h2>Чиста дошка</h2>
+      <p>Візьміть крейду внизу й малюйте. Або подивіться, як це виглядає разом.</p>
+      <button type="button" class="primary" @click="inviteGuests">Покликати гостей</button>
     </section>
 
     <TimeMachine v-if="history" :history="history" :can-restore="canDraw" @show="showPast" @restore="restore" />
@@ -309,55 +309,55 @@ watch(status, (s) => s === 'missing' && forget(props.id))
       <Tray v-if="canDraw" v-bind="ui" @tool="editor.setTool($event)" @color="editor.style({ color: $event })" @size="editor.style({ size: $event })"
         @fill="editor.style({ filled: !ui.filled })" @undo="editor.undo.undo(), update()" @redo="editor.undo.redo(), update()"
         @remove="editor.remove()" @copy="editor.duplicate()" @raise="editor.reorder($event)" />
-      <p v-else-if="known" class="watching">{{ unsent ? 'Ссылку для рисования сменили. Последние правки видны только вам: откройте новую ссылку, и они отправятся.' : 'Вы смотрите. Чтобы рисовать, нужна другая ссылка.' }}</p>
+      <p v-else-if="known" class="watching">{{ unsent ? 'Посилання для малювання змінили. Останні зміни бачите тільки ви: відкрийте нове посилання, і вони надішлються.' : 'Ви лише дивитеся. Щоб малювати, потрібне інше посилання.' }}</p>
       <div class="corner">
-        <button v-if="canDraw && !ui.empty" type="button" class="quiet" @click="inviteGuests">Позвать гостей</button>
-        <button type="button" class="quiet zoom" title="Показать всё (Ctrl+0)" @click="editor.fit()">{{ ui.zoom }}%</button>
+        <button v-if="canDraw && !ui.empty" type="button" class="quiet" @click="inviteGuests">Покликати гостей</button>
+        <button type="button" class="quiet zoom" title="Показати все (Ctrl+0)" @click="editor.fit()">{{ ui.zoom }}%</button>
       </div>
     </template>
     <p v-if="notice" class="notice" role="alert">{{ notice }}</p>
 
     <dialog ref="share" @click.self="share!.close()" @close="copied = change = ''">
-      <h2>Поделиться доской</h2>
-      <p v-if="alone" class="alone">Эта версия работает без сервера, поэтому доска живёт только в вашем браузере. Откройте ссылку в другой вкладке: это будет второй человек.</p>
+      <h2>Поділитися дошкою</h2>
+      <p v-if="alone" class="alone">Ця версія працює без сервера, тому дошка живе лише у вашому браузері. Відкрийте посилання в іншій вкладці: це буде друга людина.</p>
       <div v-for="l in links" :key="l.name" class="link">
         <label :for="l.name">{{ l.name }}</label>
         <input :id="l.name" readonly :value="l.url" @focus="($event.target as HTMLInputElement).select()" />
-        <button type="button" class="primary" @click="copy(l.url)">{{ copied === l.url ? 'Готово' : 'Копировать' }}</button>
+        <button type="button" class="primary" @click="copy(l.url)">{{ copied === l.url ? 'Готово' : 'Копіювати' }}</button>
       </div>
       <div v-if="mine" class="access" aria-live="polite">
         <template v-if="change === 'ask'">
-          <p>Все, у кого старая ссылка, смогут только смотреть. Рисунки останутся.</p>
-          <button type="button" class="primary" @click="changeKey">Сменить ссылку</button>
-          <button type="button" class="quiet" @click="change = ''">Отмена</button>
+          <p>Усі, хто має старе посилання, зможуть лише дивитися. Малюнки залишаться.</p>
+          <button type="button" class="primary" @click="changeKey">Змінити посилання</button>
+          <button type="button" class="quiet" @click="change = ''">Скасувати</button>
         </template>
-        <p v-else-if="change === 'done'">Готово: старая ссылка больше не даёт рисовать. Новая стоит выше.</p>
+        <p v-else-if="change === 'done'">Готово: старе посилання більше не дає малювати. Нове вже вгорі.</p>
         <template v-else>
-          <p v-if="change === 'failed'" role="alert">Ссылка не сменилась. Проверьте связь и повторите.</p>
-          <button type="button" class="quiet" :disabled="change === 'busy'" @click="change = 'ask'">Сменить ссылку для рисования</button>
+          <p v-if="change === 'failed'" role="alert">Посилання не змінилося. Перевірте зв’язок і спробуйте ще раз.</p>
+          <button type="button" class="quiet" :disabled="change === 'busy'" @click="change = 'ask'">Змінити посилання для малювання</button>
         </template>
       </div>
       <div class="link">
-        <label for="name">Как вас подписать</label>
+        <label for="name">Як вас підписати</label>
         <input id="name" :value="me.name" maxlength="24" @change="renamed" />
       </div>
-      <button v-if="wire" type="button" class="quiet narrow" @click="wire.plug(!wire.on), share!.close()">{{ wire.on ? 'Отключить связь' : 'Включить связь' }}</button>
-      <button type="button" class="quiet narrow" @click="share!.close(), openHistory()">История</button>
-      <button type="button" class="quiet narrow" @click="share!.close(), keep!.showModal()">Сохранить</button>
-      <button type="button" class="quiet" @click="share!.close()">Закрыть</button>
+      <button v-if="wire" type="button" class="quiet narrow" @click="wire.plug(!wire.on), share!.close()">{{ wire.on ? 'Вимкнути зв’язок' : 'Увімкнути зв’язок' }}</button>
+      <button type="button" class="quiet narrow" @click="share!.close(), openHistory()">Історія</button>
+      <button type="button" class="quiet narrow" @click="share!.close(), keep!.showModal()">Зберегти</button>
+      <button type="button" class="quiet" @click="share!.close()">Закрити</button>
     </dialog>
 
     <dialog ref="keep" aria-labelledby="keep" @click.self="keep!.close()" @close="wrongFile = ''">
-      <h2 id="keep">Сохранить доску</h2>
+      <h2 id="keep">Зберегти дошку</h2>
       <ul class="files">
-        <li><p>Чтобы показать или напечатать</p><button type="button" class="primary" :disabled="ui.empty" @click="savePicture">Картинка</button></li>
-        <li><p>Чтобы увеличить или доработать в Figma</p><button type="button" class="primary" :disabled="ui.empty" @click="saveLines">Чертёж SVG</button></li>
-        <li><p>Чтобы открыть потом или на другой доске</p><button type="button" class="primary" :disabled="ui.empty" @click="saveFile">Файл доски</button></li>
-        <li v-if="canDraw"><p>Рисунки из файла встанут рядом с вашими</p><button type="button" class="primary" @click="chooser!.click()">Открыть файл</button></li>
+        <li><p>Щоб показати або надрукувати</p><button type="button" class="primary" :disabled="ui.empty" @click="savePicture">Картинка</button></li>
+        <li><p>Щоб збільшити або доопрацювати у Figma</p><button type="button" class="primary" :disabled="ui.empty" @click="saveLines">Креслення SVG</button></li>
+        <li><p>Щоб відкрити згодом або на іншій дошці</p><button type="button" class="primary" :disabled="ui.empty" @click="saveFile">Файл дошки</button></li>
+        <li v-if="canDraw"><p>Малюнки з файлу стануть поруч із вашими</p><button type="button" class="primary" @click="chooser!.click()">Відкрити файл</button></li>
       </ul>
-      <input ref="chooser" type="file" accept=".json,application/json" hidden aria-label="Файл доски" @change="openFile(($event.target as HTMLInputElement).files?.[0])" />
+      <input ref="chooser" type="file" accept=".json,application/json" hidden aria-label="Файл дошки" @change="openFile(($event.target as HTMLInputElement).files?.[0])" />
       <p v-if="wrongFile" class="wrong" role="alert">{{ wrongFile }}</p>
-      <button type="button" class="quiet" @click="keep!.close()">Закрыть</button>
+      <button type="button" class="quiet" @click="keep!.close()">Закрити</button>
     </dialog>
   </main>
 </template>

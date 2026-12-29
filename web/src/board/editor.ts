@@ -67,7 +67,7 @@ export class Editor {
     this.resize = new ResizeObserver(() => this.redraw())
     this.resize.observe(canvas)
     this.listen()
-    document.fonts?.load('20px Neucha', 'Доска').then(() => this.redraw(), () => {})
+    document.fonts?.load('20px Neucha', 'Дошка').then(() => this.redraw(), () => {})
     const loop = (now: number) => {
       this.frame = requestAnimationFrame(loop)
       const moving = this.movePeople(now)

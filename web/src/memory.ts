@@ -1,7 +1,7 @@
 import { reactive, watch } from 'vue'
 
 /** What this browser remembers about its owner. */
-const animals = ['Барсук', 'Филин', 'Ёж', 'Бобр', 'Лис', 'Енот', 'Сом', 'Аист', 'Морж', 'Зубр', 'Хомяк', 'Кит']
+const animals = ['Борсук', 'Пугач', 'Їжак', 'Бобер', 'Лис', 'Єнот', 'Сом', 'Лелека', 'Морж', 'Зубр', 'Хом’як', 'Кит']
 
 function read<T>(key: string, otherwise: T): T {
   try {

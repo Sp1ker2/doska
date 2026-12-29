@@ -8,9 +8,9 @@ const emit = defineEmits<{ show: [number | null]; restore: [number] }>()
 
 const at = ref(props.history.length)
 const playing = ref(false)
-const time = new Intl.DateTimeFormat('ru', { day: 'numeric', month: 'long', hour: '2-digit', minute: '2-digit', second: '2-digit' })
+const time = new Intl.DateTimeFormat('uk', { day: 'numeric', month: 'long', hour: '2-digit', minute: '2-digit', second: '2-digit' })
 const last = computed(() => props.history.changes[at.value - 1])
-const caption = computed(() => (last.value ? `${time.format(new Date(last.value.at!))}, ${last.value.author}` : 'Чистая доска'))
+const caption = computed(() => (last.value ? `${time.format(new Date(last.value.at!))}, ${last.value.author}` : 'Чиста дошка'))
 watch(at, (n) => emit('show', n))
 
 let frame = 0
@@ -38,14 +38,14 @@ onBeforeUnmount(stop)
 </script>
 
 <template>
-  <section class="time" aria-label="История доски">
-    <button type="button" class="play" :aria-label="playing ? 'Пауза' : 'Проиграть'" @click="play"><Icon :name="playing ? 'pause' : 'play'" /></button>
+  <section class="time" aria-label="Історія дошки">
+    <button type="button" class="play" :aria-label="playing ? 'Пауза' : 'Відтворити'" @click="play"><Icon :name="playing ? 'pause' : 'play'" /></button>
     <div class="track">
       <p>{{ caption }}</p>
       <input v-model.number="at" type="range" min="0" :max="history.length" :aria-valuetext="caption" aria-label="Момент" @pointerdown="stop" @keydown="stop" />
     </div>
-    <button v-if="canRestore" type="button" class="primary" :disabled="at === history.length" @click="$emit('restore', at)">Вернуть эту</button>
-    <button type="button" class="close" @click="$emit('show', null)">Закрыть</button>
+    <button v-if="canRestore" type="button" class="primary" :disabled="at === history.length" @click="$emit('restore', at)">Повернути цю</button>
+    <button type="button" class="close" @click="$emit('show', null)">Закрити</button>
   </section>
 </template>
 

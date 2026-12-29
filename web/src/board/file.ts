@@ -34,14 +34,14 @@ export function unpack(text: string): Shape[] {
   } catch {
     file = null
   }
-  if (!file || typeof file !== 'object' || !Array.isArray(file.shapes)) throw new BadFile('Это не файл доски.')
-  if (file.doska !== 1) throw new BadFile('Файл сохранён другой версией доски.')
-  if (file.shapes.length > MAX_SHAPES) throw new BadFile('В файле слишком много фигур.')
+  if (!file || typeof file !== 'object' || !Array.isArray(file.shapes)) throw new BadFile('Це не файл дошки.')
+  if (file.doska !== 1) throw new BadFile('Файл збережено іншою версією дошки.')
+  if (file.shapes.length > MAX_SHAPES) throw new BadFile('У файлі забагато фігур.')
   const seen = new Set<string>()
   for (const s of file.shapes as Record<string, unknown>[]) {
     const good = s && typeof s === 'object' && typeof s.id === 'string' && name.test(s.id) && !seen.has(s.id) && s.kind !== undefined
       && Object.entries(s).every(([p, v]) => p === 'id' || (Object.hasOwn(rules, p) && rules[p]!(v)))
-    if (!good) throw new BadFile('Файл повреждён, доска не изменилась.')
+    if (!good) throw new BadFile('Файл пошкоджено, дошка не змінилася.')
     seen.add(s.id as string)
   }
   return file.shapes as Shape[]

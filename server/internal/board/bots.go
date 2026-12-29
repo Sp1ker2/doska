@@ -64,7 +64,7 @@ func (b *Bots) play(board, key string, x, y float64) {
 	meet := func(name string, hue int, dx, dy, z float64) *guest {
 		return &guest{b, ctx, board, key, "guest-" + strings.ToLower(rand.Text()[:8]), name, hue, x + dx, y + dy, z}
 	}
-	engineer, artist, editor := meet("Инженер Мила", 205, -60, 300, 1e6), meet("Художник Лев", 20, 900, -60, 2e6), meet("Редактор Ян", 130, 400, 560, 3e6)
+	engineer, artist, editor := meet("Інженерка Соломія", 205, -60, 300, 1e6), meet("Художник Остап", 20, 900, -60, 2e6), meet("Редактор Тарас", 130, 400, 560, 3e6)
 
 	noted := make(chan string, 1)
 	var all sync.WaitGroup
@@ -76,7 +76,7 @@ func (b *Bots) play(board, key string, x, y float64) {
 
 func (g *guest) scheme(x, y float64, noted chan<- string) {
 	defer g.leave()
-	user := g.box("ellipse", x, y+20, 150, 90, "violet", "Ты")
+	user := g.box("ellipse", x, y+20, 150, 90, "violet", "Ви")
 	site := g.box("rect", x+240, y, 170, 130, "blue", "Сервер")
 	base := g.box("rect", x+520, y+20, 150, 90, "green", "База")
 	g.arrow(user, site, x+150, y+65, x+240, y+65)
@@ -88,8 +88,8 @@ func (g *guest) scheme(x, y float64, noted chan<- string) {
 func (g *guest) review(x, y float64, noted <-chan string) {
 	defer g.leave()
 	g.glide(x+40, y+60, 1500*time.Millisecond)
-	first := g.box("note", x, y, 170, 150, "yellow", "Правки видны всем сразу")
-	second := g.box("note", x+200, y, 170, 150, "orange", "Без сети тоже можно: потом всё сойдётся")
+	first := g.box("note", x, y, 170, 150, "yellow", "Зміни одразу видно всім")
+	second := g.box("note", x+200, y, 170, 150, "orange", "Можна й без мережі: потім усе зійдеться")
 	var site string
 	select {
 	case site = <-noted:
@@ -105,7 +105,7 @@ func (g *guest) review(x, y float64, noted <-chan string) {
 	g.glide(x+320, y-260, 900*time.Millisecond)
 	g.change(site, set{"color": "red", "filled": true})
 	g.pause(500 * time.Millisecond)
-	g.change(first, set{"text": "Правки видны всем сразу!"})
+	g.change(first, set{"text": "Зміни одразу видно всім!"})
 	g.glide(x+200, y+240, 700*time.Millisecond)
 }
 
@@ -138,7 +138,7 @@ func (g *guest) cat(x, y float64) {
 	} {
 		g.pen(stroke.color, stroke.p)
 	}
-	g.box("text", x-70, y+110, 200, 40, "ink", "Мяу!")
+	g.box("text", x-70, y+110, 200, 40, "ink", "Няв!")
 	g.glide(x+160, y+140, 700*time.Millisecond)
 }
 

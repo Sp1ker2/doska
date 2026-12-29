@@ -11,7 +11,7 @@ const words = useTemplateRef('words')
 const boards = ref(visited())
 const busy = ref(false)
 const problem = ref('')
-const date = new Intl.DateTimeFormat('ru', { day: 'numeric', month: 'long', hour: '2-digit', minute: '2-digit' })
+const date = new Intl.DateTimeFormat('uk', { day: 'numeric', month: 'long', hour: '2-digit', minute: '2-digit' })
 
 async function create() {
   busy.value = true
@@ -24,7 +24,7 @@ async function create() {
     location.href = link(id, key)
   } catch {
     busy.value = false
-    problem.value = 'Доска не создалась. Проверьте связь и повторите.'
+    problem.value = 'Не вдалося створити дошку. Перевірте зв’язок і спробуйте ще раз.'
   }
 }
 
@@ -33,7 +33,7 @@ onMounted(() => {
   const el = canvas.value!
   const ctx = el.getContext('2d')!
   const calm = matchMedia('(prefers-reduced-motion: reduce)').matches
-  document.fonts?.load('20px Neucha', 'Доска')
+  document.fonts?.load('20px Neucha', 'Дошка')
   const started = performance.now()
   const paint = (now: number) => {
     frame = requestAnimationFrame(paint)
@@ -67,20 +67,20 @@ onBeforeUnmount(() => cancelAnimationFrame(frame))
 <template>
   <main>
     <canvas ref="canvas" aria-hidden="true"></canvas>
-    <button type="button" class="theme" @click="toggleTheme"><Icon :name="dark ? 'sun' : 'moon'" />{{ dark ? 'Маркеры' : 'Мел' }}</button>
+    <button type="button" class="theme" @click="toggleTheme"><Icon :name="dark ? 'sun' : 'moon'" />{{ dark ? 'Маркери' : 'Крейда' }}</button>
     <section ref="words">
-      <h1>Доска</h1>
-      <p>Рисуйте вместе с кем угодно. Пропадёт интернет — рисуйте дальше: когда он вернётся, правки сойдутся сами.</p>
-      <button type="button" class="primary" :disabled="busy" @click="create">Новая доска</button>
+      <h1>Дошка</h1>
+      <p>Малюйте разом із ким завгодно. Якщо інтернет зникне, малюйте далі: коли він повернеться, зміни зійдуться самі.</p>
+      <button type="button" class="primary" :disabled="busy" @click="create">Нова дошка</button>
       <p v-if="problem" class="problem" role="alert">{{ problem }}</p>
-      <nav v-if="boards.length" aria-label="Ваши доски">
-        <h2>Ваши доски</h2>
+      <nav v-if="boards.length" aria-label="Ваші дошки">
+        <h2>Ваші дошки</h2>
         <ul>
-          <li v-for="b in boards.slice(0, 4)" :key="b.id"><a :href="link(b.id, b.key)">{{ date.format(b.at) }}</a><span v-if="!b.key"> только смотреть</span></li>
+          <li v-for="b in boards.slice(0, 4)" :key="b.id"><a :href="link(b.id, b.key)">{{ date.format(b.at) }}</a><span v-if="!b.key"> лише дивитися</span></li>
         </ul>
       </nav>
-      <p v-if="alone" class="alone">Работает в вашем браузере, без сервера. Откройте доску в двух вкладках и рисуйте в обеих.</p>
-      <p class="links"><a v-if="alone" href="https://sp1ker2.github.io/" target="_top">Все проекты</a><a href="https://github.com/Sp1ker2/doska">Как это сделано</a></p>
+      <p v-if="alone" class="alone">Працює у вашому браузері, без сервера. Відкрийте дошку у двох вкладках і малюйте в обох.</p>
+      <p class="links"><a v-if="alone" href="https://sp1ker2.github.io/" target="_top">Усі проєкти</a><a href="https://github.com/Sp1ker2/doska">Як це зроблено</a></p>
     </section>
   </main>
 </template>

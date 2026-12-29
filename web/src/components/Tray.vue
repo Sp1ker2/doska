@@ -10,27 +10,27 @@ defineEmits<{
 }>()
 
 const tools: [Tool, string, string][] = [
-  ['select', 'Выбрать и двигать', 'V'], ['hand', 'Двигать доску', 'H'], ['pen', 'Рисовать', 'P'], ['rect', 'Прямоугольник', 'R'],
-  ['ellipse', 'Овал', 'O'], ['diamond', 'Ромб', 'D'], ['arrow', 'Стрелка', 'A'], ['note', 'Записка', 'N'], ['text', 'Текст', 'T'], ['eraser', 'Стереть', 'E'],
+  ['select', 'Вибрати й рухати', 'V'], ['hand', 'Рухати дошку', 'H'], ['pen', 'Малювати', 'P'], ['rect', 'Прямокутник', 'R'],
+  ['ellipse', 'Овал', 'O'], ['diamond', 'Ромб', 'D'], ['arrow', 'Стрілка', 'A'], ['note', 'Нотатка', 'N'], ['text', 'Текст', 'T'], ['eraser', 'Стерти', 'E'],
 ]
-const colors: [Color, string][] = [['ink', 'Основной'], ['red', 'Красный'], ['orange', 'Оранжевый'], ['yellow', 'Жёлтый'], ['green', 'Зелёный'], ['blue', 'Синий'], ['violet', 'Фиолетовый']]
-const sizes: [Size, string, number][] = [['s', 'Тонко', 5], ['m', 'Средне', 9], ['l', 'Толсто', 14]]
+const colors: [Color, string][] = [['ink', 'Основний'], ['red', 'Червоний'], ['orange', 'Помаранчевий'], ['yellow', 'Жовтий'], ['green', 'Зелений'], ['blue', 'Синій'], ['violet', 'Фіолетовий']]
+const sizes: [Size, string, number][] = [['s', 'Тонко', 5], ['m', 'Середньо', 9], ['l', 'Товсто', 14]]
 </script>
 
 <template>
-  <div class="tray" role="toolbar" aria-label="Инструменты">
+  <div class="tray" role="toolbar" aria-label="Інструменти">
     <div v-if="selected" class="extra">
-      <button type="button" title="Закрасить" aria-label="Закрасить" :aria-pressed="filled" @click="$emit('fill')"><Icon name="fill" /></button>
-      <button type="button" title="На передний план" aria-label="На передний план" @click="$emit('raise', true)"><Icon name="up" /></button>
-      <button type="button" title="На задний план" aria-label="На задний план" @click="$emit('raise', false)"><Icon name="down" /></button>
-      <button type="button" title="Повторить фигуру" aria-label="Повторить фигуру" @click="$emit('copy')"><Icon name="copy" /></button>
-      <button type="button" title="Удалить" aria-label="Удалить" @click="$emit('remove')"><Icon name="trash" /></button>
+      <button type="button" title="Зафарбувати" aria-label="Зафарбувати" :aria-pressed="filled" @click="$emit('fill')"><Icon name="fill" /></button>
+      <button type="button" title="На передній план" aria-label="На передній план" @click="$emit('raise', true)"><Icon name="up" /></button>
+      <button type="button" title="На задній план" aria-label="На задній план" @click="$emit('raise', false)"><Icon name="down" /></button>
+      <button type="button" title="Дублювати фігуру" aria-label="Дублювати фігуру" @click="$emit('copy')"><Icon name="copy" /></button>
+      <button type="button" title="Видалити" aria-label="Видалити" @click="$emit('remove')"><Icon name="trash" /></button>
     </div>
     <div class="row">
       <button v-for="[id, title, key] in tools" :key="id" type="button" :title="`${title} (${key})`" :aria-label="title" :aria-pressed="tool === id" @click="$emit('tool', id)"><Icon :name="id" /></button>
       <span class="gap"></span>
-      <button type="button" title="Отменить (Ctrl+Z)" aria-label="Отменить" :disabled="!canUndo" @click="$emit('undo')"><Icon name="undo" /></button>
-      <button type="button" title="Вернуть (Ctrl+Shift+Z)" aria-label="Вернуть" :disabled="!canRedo" @click="$emit('redo')"><Icon name="redo" /></button>
+      <button type="button" title="Скасувати (Ctrl+Z)" aria-label="Скасувати" :disabled="!canUndo" @click="$emit('undo')"><Icon name="undo" /></button>
+      <button type="button" title="Повернути (Ctrl+Shift+Z)" aria-label="Повернути" :disabled="!canRedo" @click="$emit('redo')"><Icon name="redo" /></button>
       <span class="gap"></span>
       <button v-for="[id, title, r] in sizes" :key="id" type="button" :title="title" :aria-label="title" :aria-pressed="size === id" @click="$emit('size', id)"><i :style="{ width: r + 'px', height: r + 'px' }"></i></button>
       <span class="gap"></span>

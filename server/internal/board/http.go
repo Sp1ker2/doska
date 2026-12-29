@@ -305,7 +305,7 @@ func cleanName(s string) string {
 		return r
 	}, s))
 	if s == "" || !utf8.ValidString(s) {
-		return "Гость"
+		return "Гість"
 	}
 	if runes := []rune(s); len(runes) > 24 {
 		s = string(runes[:24])
