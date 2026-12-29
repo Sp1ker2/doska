@@ -52,4 +52,8 @@ function dropSecret(id: string) {
     // Storage is blocked: nothing was kept there.
   }
 }
-export const link = (id: string, key = '') => `/b/${id}${key && `#${key}`}`
+/** The site may live in a folder: on GitHub Pages it does. */
+export const home = import.meta.env.BASE_URL
+export const link = (id: string, key = '') => `${home}b/${id}${key && `#${key}`}`
+/** Nobody else is needed to run this version: see browser/server.ts. */
+export const alone = import.meta.env.MODE === 'browser'

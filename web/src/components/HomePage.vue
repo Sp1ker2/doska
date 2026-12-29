@@ -1,12 +1,13 @@
 <script setup lang="ts">
 import { onBeforeUnmount, onMounted, ref, useTemplateRef } from 'vue'
 import { drawBoard, drawPointer, drawShape } from '../board/draw'
-import { link, remember, visited } from '../memory'
+import { alone, link, remember, visited } from '../memory'
 import { story, STORY_SECONDS } from '../story'
 import { dark, look, toggleTheme } from '../theme'
 import Icon from './Icon.vue'
 
 const canvas = useTemplateRef('canvas')
+const words = useTemplateRef('words')
 const boards = ref(visited())
 const busy = ref(false)
 const problem = ref('')
@@ -47,7 +48,7 @@ onMounted(() => {
     // On wide screens the picture is to the right of the words, on phones below.
     const wide = w > 900
     const zoom = wide ? Math.min((w * 0.56) / 760, (h - 120) / 600) : Math.min((w - 24) / 760, (h * 0.52) / 600)
-    const [dx, dy] = wide ? [w - 760 * zoom - w * 0.03, (h - 600 * zoom) / 2 + 20] : [(w - 760 * zoom) / 2, h * 0.52]
+    const [dx, dy] = wide ? [w - 760 * zoom - w * 0.03, (h - 600 * zoom) / 2 + 20] : [(w - 760 * zoom) / 2, Math.max(h * 0.52, words.value!.offsetHeight + 12)]
     const t = calm ? STORY_SECONDS - 3 : ((now - started) / 1000) % STORY_SECONDS
     const { shapes, people } = story(t)
     ctx.globalAlpha = Math.min(1, (STORY_SECONDS - t) / 0.8)
@@ -67,7 +68,7 @@ onBeforeUnmount(() => cancelAnimationFrame(frame))
   <main>
     <canvas ref="canvas" aria-hidden="true"></canvas>
     <button type="button" class="theme" @click="toggleTheme"><Icon :name="dark ? 'sun' : 'moon'" />{{ dark ? 'Маркеры' : 'Мел' }}</button>
-    <section>
+    <section ref="words">
       <h1>Доска</h1>
       <p>Рисуйте вместе с кем угодно. Пропадёт интернет — рисуйте дальше: когда он вернётся, правки сойдутся сами.</p>
       <button type="button" class="primary" :disabled="busy" @click="create">Новая доска</button>
@@ -78,7 +79,8 @@ onBeforeUnmount(() => cancelAnimationFrame(frame))
           <li v-for="b in boards.slice(0, 4)" :key="b.id"><a :href="link(b.id, b.key)">{{ date.format(b.at) }}</a><span v-if="!b.key"> только смотреть</span></li>
         </ul>
       </nav>
-      <a class="code" href="https://github.com/Sp1ker2/doska">Как это сделано</a>
+      <p v-if="alone" class="alone">Работает в вашем браузере, без сервера. Откройте доску в двух вкладках и рисуйте в обеих.</p>
+      <p class="links"><a v-if="alone" href="https://sp1ker2.github.io/" target="_top">Все проекты</a><a href="https://github.com/Sp1ker2/doska">Как это сделано</a></p>
     </section>
   </main>
 </template>
@@ -96,7 +98,9 @@ h2 { font-size: 16px; font-weight: 600; }
 li { font-size: 16px; padding: 3px 0; }
 li span { color: var(--soft); }
 a { color: inherit; text-underline-offset: 4px; }
-.code { margin-top: 28px; }
+.alone { margin: 28px 0 0; font-size: 16px; color: var(--soft); }
+.links { display: flex; gap: 20px; margin: 24px 0 0; font-size: 16px; }
+.alone + .links { margin-top: 8px; }
 .theme { position: absolute; z-index: 1; right: 20px; top: 18px; display: flex; align-items: center; gap: 8px; padding: 10px 14px; border-radius: 8px; font-weight: 500; }
 .theme:hover { background: var(--hover); }
 @media (max-width: 900px) {
@@ -105,6 +109,7 @@ a { color: inherit; text-underline-offset: 4px; }
   h1 { margin-bottom: 14px; }
   p { font-size: 17px; margin-bottom: 18px; }
   nav { display: none; }
-  .code { margin-top: 16px; }
+  .alone { margin-top: 16px; }
+  .links { margin-top: 14px; }
 }
 </style>

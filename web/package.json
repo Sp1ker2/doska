@@ -2,7 +2,7 @@
   "name": "doska-web",
   "private": true,
   "type": "module",
-  "scripts": { "dev": "vite", "build": "vue-tsc --noEmit && vite build", "test": "vitest run" },
+  "scripts": { "dev": "vite", "build": "vue-tsc --noEmit && vite build", "browser": "vue-tsc --noEmit && vite build --mode browser", "test": "vitest run" },
   "dependencies": {
     "@fontsource-variable/onest": "^5.2.0",
     "@fontsource/neucha": "^5.2.0",

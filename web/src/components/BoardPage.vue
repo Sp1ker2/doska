@@ -7,7 +7,7 @@ import { BadFile, MAX_FILE, pack, unpack } from '../board/file'
 import { Editor, type Tool } from '../board/editor'
 import { History } from '../board/history'
 import { Sync, type Status } from '../board/sync'
-import { forget, link, me, moveSecret, remember, visited } from '../memory'
+import { alone, forget, home, link, me, moveSecret, remember, visited } from '../memory'
 import { dark, look, toggleTheme } from '../theme'
 import Icon from './Icon.vue'
 import TimeMachine from './TimeMachine.vue'
@@ -80,6 +80,9 @@ onMounted(async () => {
   await sync.start()
   if (import.meta.env.DEV) Object.assign(window, { editor, sync })
 })
+// Only in the version without a server: there the wire can be pulled out by a button.
+const wire = ref<{ on: boolean; plug(on: boolean): void } | null>(null)
+if (import.meta.env.MODE === 'browser') void import('../browser/server').then(({ connected, plug }) => (wire.value = reactive({ on: connected, plug })))
 const beat = setInterval(() => editor?.beat(), 5000)
 onBeforeUnmount(() => {
   clearInterval(beat)
@@ -273,7 +276,7 @@ watch(status, (s) => s === 'missing' && forget(props.id))
 
     <header>
       <div class="side">
-        <a class="home" href="/">Доска</a>
+        <a class="home" :href="home">Доска</a>
         <p class="status" :class="{ off: status === 'offline' }" role="status">{{ statusText }}</p>
       </div>
       <div class="side">
@@ -282,6 +285,7 @@ watch(status, (s) => s === 'missing' && forget(props.id))
           <li v-if="ui.people.length > 5" class="more">+{{ ui.people.length - 5 }}</li>
           <li class="me" :title="`${me.name}, это вы`" :style="{ '--hue': me.hue }">{{ me.name[0] }}</li>
         </ul>
+        <button v-if="wire" type="button" class="quiet wide" @click="wire.plug(!wire.on)">{{ wire.on ? 'Отключить связь' : 'Включить связь' }}</button>
         <button type="button" class="quiet wide" @click="openHistory">История</button>
         <button type="button" class="quiet wide" @click="keep!.showModal()">Сохранить</button>
         <button type="button" class="quiet icon" :aria-label="dark ? 'Маркерная доска' : 'Меловая доска'" :title="dark ? 'Маркерная доска' : 'Меловая доска'" @click="toggleTheme"><Icon :name="dark ? 'sun' : 'moon'" /></button>
@@ -292,7 +296,7 @@ watch(status, (s) => s === 'missing' && forget(props.id))
     <section v-if="trouble" class="middle card">
       <h2>{{ trouble[0] }}</h2>
       <p>{{ trouble[1] }}</p>
-      <a class="primary" href="/">На главную</a>
+      <a class="primary" :href="home">На главную</a>
     </section>
     <section v-else-if="ui.empty && canDraw && !history && !editing" class="middle hint">
       <h2>Чистая доска</h2>
@@ -315,6 +319,7 @@ watch(status, (s) => s === 'missing' && forget(props.id))
 
     <dialog ref="share" @click.self="share!.close()" @close="copied = change = ''">
       <h2>Поделиться доской</h2>
+      <p v-if="alone" class="alone">Эта версия работает без сервера, поэтому доска живёт только в вашем браузере. Откройте ссылку в другой вкладке: это будет второй человек.</p>
       <div v-for="l in links" :key="l.name" class="link">
         <label :for="l.name">{{ l.name }}</label>
         <input :id="l.name" readonly :value="l.url" @focus="($event.target as HTMLInputElement).select()" />
@@ -336,6 +341,7 @@ watch(status, (s) => s === 'missing' && forget(props.id))
         <label for="name">Как вас подписать</label>
         <input id="name" :value="me.name" maxlength="24" @change="renamed" />
       </div>
+      <button v-if="wire" type="button" class="quiet narrow" @click="wire.plug(!wire.on), share!.close()">{{ wire.on ? 'Отключить связь' : 'Включить связь' }}</button>
       <button type="button" class="quiet narrow" @click="share!.close(), openHistory()">История</button>
       <button type="button" class="quiet narrow" @click="share!.close(), keep!.showModal()">Сохранить</button>
       <button type="button" class="quiet" @click="share!.close()">Закрыть</button>
@@ -392,6 +398,7 @@ header { position: absolute; inset: 0 0 auto; display: flex; justify-content: sp
 .watching { bottom: 24px; width: max-content; max-width: min(560px, calc(100vw - 24px)); }
 .notice { top: 76px; }
 dialog h2 { font: 32px/1.1 Neucha, cursive; margin-bottom: 18px; }
+dialog .alone { margin: -8px 0 18px; }
 .link { display: grid; grid-template-columns: 1fr auto; gap: 6px 8px; margin-bottom: 18px; }
 .link label { grid-column: 1 / -1; font-size: 14px; color: var(--soft); }
 .link input { min-width: 0; padding: 11px 12px; border: 1px solid var(--soft); border-radius: 8px; background: var(--board); }
@@ -406,7 +413,7 @@ dialog h2 { font: 32px/1.1 Neucha, cursive; margin-bottom: 18px; }
 .access > .quiet { text-align: left; }
 .access > .quiet:only-child, .access > p + .quiet:last-child { margin-left: -14px; }
 @media (min-width: 781px) { .narrow { display: none; } }
-@media (max-width: 1180px) { .corner { bottom: 100px; } }
+@media (max-width: 1420px) { .corner { bottom: 100px; } }
 @media (max-width: 780px) {
   header { padding: 10px; }
   .status { font-size: 12px; max-width: 130px; line-height: 1.25; }
