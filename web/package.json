@@ -2,18 +2,23 @@
   "name": "doska-web",
   "private": true,
   "type": "module",
-  "scripts": { "dev": "vite", "build": "vue-tsc --noEmit && vite build", "browser": "vue-tsc --noEmit && vite build --mode browser", "test": "vitest run" },
+  "scripts": {
+    "dev": "vite",
+    "build": "vue-tsc --noEmit && vite build",
+    "browser": "vue-tsc --noEmit && vite build --mode browser",
+    "test": "vitest run"
+  },
   "dependencies": {
     "@fontsource-variable/onest": "^5.2.0",
     "@fontsource/neucha": "^5.2.0",
     "vue": "^3.5.48"
   },
   "devDependencies": {
-    "@types/node": "^22.0.0",
+    "@types/node": "^26.6.12",
     "@vitejs/plugin-vue": "^6.1.2",
     "fake-indexeddb": "^6.0.0",
     "happy-dom": "^21.0.4",
-    "typescript": "5.9",
+    "typescript": "~6.0.3",
     "vite": "^8.4.6",
     "vitest": "^5.1.2",
     "vue-tsc": "^3.4.5"
