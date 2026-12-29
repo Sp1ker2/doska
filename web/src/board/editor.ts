@@ -168,6 +168,15 @@ export class Editor {
     this.changedView()
   }
 
+  /** Puts shapes from a file to the right of what is already there. One step of undo. */
+  insert(shapes: Shape[]) {
+    const all = new Map(shapes.map((s) => [s.id, s]))
+    const [old, box] = [this.content(), union(shapes.map((s) => bounds(s, all)))]
+    if (!box) return
+    this.duplicate(shapes, old ? [Math.round(old.x + old.w + 120 - box.x), Math.round(old.y - box.y)] : [0, 0])
+    this.fit()
+  }
+
   step(action: () => void) {
     this.undo.begin()
     action()

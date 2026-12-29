@@ -3,6 +3,7 @@ import { computed, nextTick, onBeforeUnmount, onMounted, reactive, ref, shallowR
 import type { Color, Shape, Size } from '../board/doc'
 import { font, textLayout } from '../board/draw'
 import { bounds } from '../board/geometry'
+import { BadFile, MAX_FILE, pack, unpack } from '../board/file'
 import { Editor, type Tool } from '../board/editor'
 import { History } from '../board/history'
 import { Sync, type Status } from '../board/sync'
@@ -19,6 +20,8 @@ const key = ref(location.hash.slice(1) || visited().find((b) => b.id === props.i
 const canvas = useTemplateRef('canvas')
 const input = useTemplateRef('input')
 const share = useTemplateRef('share')
+const keep = useTemplateRef('keep')
+const chooser = useTemplateRef('chooser')
 const ui = reactive({
   tool: 'select' as Tool, color: 'ink' as Color, size: 's' as Size, zoom: 100, selected: 0, filled: false, canUndo: false, canRedo: false, empty: true,
   people: [] as { id: string; name: string; hue: number }[],
@@ -173,14 +176,35 @@ function restore(count: number) {
   showPast(null)
   editor.restore(past)
 }
-async function savePicture() {
-  const blob = await editor.export()
+function download(blob: Blob | null, name: string) {
   if (!blob) return
   const a = document.createElement('a')
   a.href = URL.createObjectURL(blob)
-  a.download = 'doska.png'
+  a.download = name
   a.click()
   setTimeout(() => URL.revokeObjectURL(a.href), 1000)
+}
+const savePicture = async () => download(await editor.export(), 'doska.png')
+const saveFile = () => download(new Blob([pack(sync.doc)], { type: 'application/json' }), 'doska.json')
+
+const wrongFile = ref('')
+async function openFile(file?: File | null) {
+  wrongFile.value = ''
+  if (!file || !canDraw.value || history.value) return
+  try {
+    if (file.size > MAX_FILE) throw new BadFile('Файл слишком большой.')
+    const shapes = unpack(await file.text())
+    if (!shapes.length) throw new BadFile('В файле пустая доска.')
+    finish()
+    placed = true
+    editor.insert(shapes)
+    keep.value!.close()
+  } catch (e) {
+    wrongFile.value = e instanceof BadFile ? e.message : 'Файл не прочитался.'
+    if (!keep.value!.open) keep.value!.showModal()
+  } finally {
+    chooser.value!.value = '' // the same file can be chosen again
+  }
 }
 const links = computed(() => [
   { name: 'Рисовать вместе', url: location.origin + link(props.id, key.value) },
@@ -240,7 +264,7 @@ watch(status, (s) => s === 'missing' && forget(props.id))
 </script>
 
 <template>
-  <main>
+  <main @dragover.prevent @drop.prevent="openFile($event.dataTransfer?.files[0])">
     <h1 class="sr">Доска</h1>
     <canvas ref="canvas" aria-label="Доска для рисования"></canvas>
     <textarea v-if="editing" ref="input" :style="editing.style" aria-label="Текст фигуры" maxlength="2000" spellcheck="false"
@@ -258,7 +282,7 @@ watch(status, (s) => s === 'missing' && forget(props.id))
           <li class="me" :title="`${me.name}, это вы`" :style="{ '--hue': me.hue }">{{ me.name[0] }}</li>
         </ul>
         <button type="button" class="quiet wide" @click="openHistory">История</button>
-        <button type="button" class="quiet wide" @click="savePicture">Картинка</button>
+        <button type="button" class="quiet wide" @click="keep!.showModal()">Сохранить</button>
         <button type="button" class="quiet icon" :aria-label="dark ? 'Маркерная доска' : 'Меловая доска'" :title="dark ? 'Маркерная доска' : 'Меловая доска'" @click="toggleTheme"><Icon :name="dark ? 'sun' : 'moon'" /></button>
         <button type="button" class="primary" @click="share!.showModal()">Поделиться</button>
       </div>
@@ -312,8 +336,20 @@ watch(status, (s) => s === 'missing' && forget(props.id))
         <input id="name" :value="me.name" maxlength="24" @change="renamed" />
       </div>
       <button type="button" class="quiet narrow" @click="share!.close(), openHistory()">История</button>
-      <button type="button" class="quiet narrow" @click="savePicture">Картинка</button>
+      <button type="button" class="quiet narrow" @click="share!.close(), keep!.showModal()">Сохранить</button>
       <button type="button" class="quiet" @click="share!.close()">Закрыть</button>
+    </dialog>
+
+    <dialog ref="keep" aria-labelledby="keep" @click.self="keep!.close()" @close="wrongFile = ''">
+      <h2 id="keep">Сохранить доску</h2>
+      <ul class="files">
+        <li><p>Чтобы показать или напечатать</p><button type="button" class="primary" :disabled="ui.empty" @click="savePicture">Картинка</button></li>
+        <li><p>Чтобы открыть потом или на другой доске</p><button type="button" class="primary" :disabled="ui.empty" @click="saveFile">Файл доски</button></li>
+        <li v-if="canDraw"><p>Рисунки из файла встанут рядом с вашими</p><button type="button" class="primary" @click="chooser!.click()">Открыть файл</button></li>
+      </ul>
+      <input ref="chooser" type="file" accept=".json,application/json" hidden aria-label="Файл доски" @change="openFile(($event.target as HTMLInputElement).files?.[0])" />
+      <p v-if="wrongFile" class="wrong" role="alert">{{ wrongFile }}</p>
+      <button type="button" class="quiet" @click="keep!.close()">Закрыть</button>
     </dialog>
   </main>
 </template>
@@ -358,6 +394,11 @@ dialog h2 { font: 32px/1.1 Neucha, cursive; margin-bottom: 18px; }
 .link label { grid-column: 1 / -1; font-size: 14px; color: var(--soft); }
 .link input { min-width: 0; padding: 11px 12px; border: 1px solid var(--soft); border-radius: 8px; background: var(--board); }
 .link button { min-width: 130px; }
+.files { display: grid; gap: 14px; margin-bottom: 18px; }
+.files li { display: flex; align-items: center; justify-content: space-between; gap: 14px; }
+.files button { flex: none; width: 160px; padding-inline: 10px; }
+.wrong { color: var(--warn); font-weight: 550; margin-bottom: 14px; }
+@media (max-width: 420px) { .files button { width: 136px; } dialog { padding: 22px; } }
 .access { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; margin: -4px 0 18px; }
 .access p { flex-basis: 100%; }
 .access > .quiet { text-align: left; }
