@@ -1,0 +1,1079 @@
+{
+  "openapi": "3.1.0",
+  "info": {
+    "title": "API Дошки",
+    "version": "1.0.0",
+    "description": "Створити дошку, малювати на ній і бачити зміни інших може й програма.\n\nРеєстрації немає. Доступ дає сама дошка:\n• id дошки дозволяє дивитися;\n• key дозволяє малювати. На сайті він стоїть в адресі після #;\n• право власника лежить у cookie, яку браузер отримує разом із новою дошкою. Скрипти її не бачать. Воно потрібне лише для заміни ключа.\n\nДані в JSON, час у UTC. Помилка має вигляд {\"error\": {\"code\", \"message\"}}: code для програми, message англійською.\n\nОбмеження з однієї адреси: 10 запитів за секунду, 12 нових дошок за хвилину. Далі відповідь 429, уже не в JSON.",
+    "license": {
+      "name": "MIT",
+      "identifier": "MIT"
+    }
+  },
+  "servers": [
+    {
+      "url": "http://localhost:8100",
+      "description": "Проєкт, запущений у себе"
+    }
+  ],
+  "x-alive": "/docs/alive",
+  "x-accent": "light-dark(#0b6bcb, #ffd977)",
+  "tags": [
+    {
+      "name": "Дошка",
+      "description": "Спершу створіть дошку, а потім підставляйте її id і key в інші запити."
+    },
+    {
+      "name": "Наживо",
+      "description": "Малювання йде через WebSocket: так зміни одразу бачать усі."
+    }
+  ],
+  "paths": {
+    "/api/boards": {
+      "post": {
+        "operationId": "createBoard",
+        "tags": [
+          "Дошка"
+        ],
+        "summary": "Створити дошку",
+        "description": "Відкрити її на сайті: http://localhost:8100/b/{id}#{key}. Без #{key} дошку можна лише дивитися.",
+        "security": [],
+        "responses": {
+          "201": {
+            "description": "Дошка. Разом із нею приходить cookie власника.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Board"
+                }
+              }
+            }
+          },
+          "429": {
+            "$ref": "#/components/responses/e429"
+          }
+        }
+      }
+    },
+    "/api/boards/{id}/changes": {
+      "get": {
+        "operationId": "changes",
+        "tags": [
+          "Дошка"
+        ],
+        "summary": "Історія дошки",
+        "description": "До 5000 змін за раз, від старих до нових. Щоб узяти наступні, передайте в after номер seq останньої отриманої.",
+        "security": [],
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "description": "id дошки",
+            "schema": {
+              "type": "string"
+            },
+            "example": "vasha-doshka"
+          },
+          {
+            "name": "after",
+            "in": "query",
+            "required": true,
+            "description": "Показати зміни після цього номера",
+            "schema": {
+              "type": "integer",
+              "minimum": 0
+            },
+            "example": 0
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Зміни. Порожній список, якщо нових немає.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "array",
+                  "items": {
+                    "$ref": "#/components/schemas/Change"
+                  }
+                }
+              }
+            }
+          },
+          "404": {
+            "$ref": "#/components/responses/e404"
+          },
+          "422": {
+            "$ref": "#/components/responses/e422"
+          },
+          "429": {
+            "$ref": "#/components/responses/e429"
+          }
+        }
+      }
+    },
+    "/api/boards/{id}/guests": {
+      "post": {
+        "operationId": "inviteGuests",
+        "tags": [
+          "Дошка"
+        ],
+        "summary": "Покликати гостей",
+        "description": "Троє гостей приходять і до півтори хвилини малюють. Зручно, щоб побачити живі зміни. Якщо гості вже тут, відповідь може бути 409.",
+        "security": [],
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "description": "id дошки",
+            "schema": {
+              "type": "string"
+            },
+            "example": "vasha-doshka"
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "additionalProperties": false,
+                "required": [
+                  "key"
+                ],
+                "properties": {
+                  "key": {
+                    "type": "string",
+                    "description": "Ключ дошки",
+                    "example": "kliuch-doshky"
+                  },
+                  "x": {
+                    "type": "number",
+                    "description": "Де є вільне місце",
+                    "example": 0,
+                    "minimum": -10000000.0,
+                    "maximum": 10000000.0
+                  },
+                  "y": {
+                    "type": "number",
+                    "example": 0,
+                    "minimum": -10000000.0,
+                    "maximum": 10000000.0
+                  }
+                }
+              }
+            }
+          }
+        },
+        "responses": {
+          "202": {
+            "description": "Гості вже йдуть.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Empty"
+                }
+              }
+            }
+          },
+          "400": {
+            "$ref": "#/components/responses/e400"
+          },
+          "403": {
+            "$ref": "#/components/responses/e403"
+          },
+          "404": {
+            "$ref": "#/components/responses/e404"
+          },
+          "409": {
+            "$ref": "#/components/responses/e409"
+          },
+          "422": {
+            "$ref": "#/components/responses/e422"
+          },
+          "429": {
+            "$ref": "#/components/responses/e429"
+          }
+        }
+      }
+    },
+    "/api/boards/{id}/key": {
+      "post": {
+        "operationId": "changeKey",
+        "tags": [
+          "Дошка"
+        ],
+        "summary": "Замінити ключ",
+        "description": "Старе посилання одразу перестає давати право малювати, але дивитися за ним ще можна.",
+        "security": [
+          {
+            "owner": []
+          }
+        ],
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "description": "id дошки",
+            "schema": {
+              "type": "string"
+            },
+            "example": "vasha-doshka"
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Новий ключ.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Key"
+                }
+              }
+            }
+          },
+          "403": {
+            "$ref": "#/components/responses/e403"
+          },
+          "404": {
+            "$ref": "#/components/responses/e404"
+          },
+          "429": {
+            "$ref": "#/components/responses/e429"
+          }
+        }
+      }
+    },
+    "/api/boards/{id}/owner": {
+      "post": {
+        "operationId": "moveOwner",
+        "tags": [
+          "Дошка"
+        ],
+        "summary": "Повернути право власника",
+        "description": "Лише для дошок, створених першою версією сайту: вона зберігала секрет власника в браузері. Цей запит міняє його на cookie. Новим дошкам він не потрібен.",
+        "security": [],
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "description": "id дошки",
+            "schema": {
+              "type": "string"
+            },
+            "example": "vasha-doshka"
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "additionalProperties": false,
+                "required": [
+                  "owner"
+                ],
+                "properties": {
+                  "owner": {
+                    "type": "string",
+                    "description": "Старий секрет власника",
+                    "example": "staryi-sekret"
+                  }
+                }
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Cookie встановлено.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Empty"
+                }
+              }
+            }
+          },
+          "400": {
+            "$ref": "#/components/responses/e400"
+          },
+          "403": {
+            "$ref": "#/components/responses/e403"
+          },
+          "429": {
+            "$ref": "#/components/responses/e429"
+          }
+        }
+      }
+    },
+    "/api/boards/{id}/live": {
+      "get": {
+        "operationId": "live",
+        "tags": [
+          "Наживо"
+        ],
+        "summary": "Малювати й бачити зміни",
+        "description": "WebSocket, повідомлення в JSON. Порядок такий: ви вітаєтеся, сервер надсилає hello, потім дошку й ready.\n\nКоли двоє змінили ту саму властивість, перемагає більший clock, а за рівних більший actor. Тому порядок, у якому прийшли зміни, не важливий.\n\nЯкщо зв’язок обірвався, підключіться знову й надішліть непідтверджені зміни ще раз: двічі вони не запишуться.\n\nКоди закриття: 4404 дошки немає, 4422 повідомлення з помилкою, 4429 забагато людей (до 60) або дошка повна, 1013 підключіться знову. На дошці з новим ключем старий дає лише перегляд.",
+        "security": [],
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "description": "id дошки",
+            "schema": {
+              "type": "string"
+            },
+            "example": "vasha-doshka"
+          }
+        ],
+        "responses": {
+          "101": {
+            "description": "З’єднання відкрито."
+          }
+        },
+        "x-stream": {
+          "JavaScript": "const { id, key } = await (await fetch('http://localhost:8100/api/boards', { method: 'POST' })).json()\nconst live = new WebSocket(`ws://localhost:8100/api/boards/${id}/live`)\nconst actor = 'olena-' + Math.random().toString(36).slice(2, 8)\nlet clock = 0\n\nlive.onopen = () => live.send(JSON.stringify({ key, since: 0, id: actor, name: 'Олена', hue: 205 }))\nlive.onmessage = (e) => {\n  const message = JSON.parse(e.data)\n  console.log(message)\n  for (const c of message.changes ?? []) clock = Math.max(clock, c.clock)\n  for (const v of message.state?.values ?? []) clock = Math.max(clock, v.c)\n  if (message.t !== 'ready') return\n  const set = { kind: 'note', x: 120, y: 80, w: 180, h: 180, color: 'yellow', text: 'Купити фарби, 240 ₴' }\n  live.send(JSON.stringify({ t: 'changes', changes: [{ actor, clock: ++clock, shape: 'note-1', set }] }))\n}\nconsole.log(`Дивіться: http://localhost:8100/b/${id}#${key}`)",
+          "Python": "import json\nimport httpx\nfrom websockets.sync.client import connect\n\nboard = httpx.post('http://localhost:8100/api/boards').json()\nprint(f\"Дивіться: http://localhost:8100/b/{board['id']}#{board['key']}\")\nwith connect(f\"ws://localhost:8100/api/boards/{board['id']}/live\") as live:\n    live.send(json.dumps({'key': board['key'], 'since': 0, 'id': 'olena-4f1c', 'name': 'Олена', 'hue': 205}))\n    for text in live:\n        message = json.loads(text)\n        print(message)\n        if message['t'] == 'ready':\n            note = {'kind': 'note', 'x': 120, 'y': 80, 'w': 180, 'h': 180, 'color': 'yellow', 'text': 'Купити фарби, 240 ₴'}\n            live.send(json.dumps({'t': 'changes', 'changes': [{'actor': 'olena-4f1c', 'clock': 1, 'shape': 'note-1', 'set': note}]}))",
+          "Ви надсилаєте": "// Перше повідомлення, не пізніше ніж за 10 секунд. since: останній відомий seq, а 0 означає всю дошку\n{\"key\": \"kliuch-doshky\", \"since\": 0, \"id\": \"olena-4f1c\", \"name\": \"Олена\", \"hue\": 205}\n\n// Намалювати. До 500 змін за раз\n{\"t\": \"changes\", \"changes\": [{\"actor\": \"olena-4f1c\", \"clock\": 18, \"shape\": \"note-1\", \"set\": {\"kind\": \"note\", \"x\": 120, \"y\": 80, \"w\": 180, \"h\": 180, \"color\": \"yellow\", \"text\": \"Купити фарби, 240 ₴\"}}]}\n\n// Показати свій курсор. draft: фігура, яку ще малюють; не зберігається\n{\"t\": \"here\", \"x\": 300, \"y\": 220, \"tool\": \"note\", \"draft\": {\"kind\": \"note\", \"x\": 120, \"y\": 80, \"w\": 180, \"h\": 180, \"color\": \"yellow\", \"text\": \"Купити фарби, 240 ₴\"}}",
+          "Сервер надсилає": "// Відповідь на перше повідомлення: що вам дозволено\n{\"t\": \"hello\", \"canDraw\": true, \"owner\": false}\n\n// Уся дошка. Одна властивість фігури в кожному рядку\n{\"t\": \"state\", \"state\": {\"seq\": 42, \"values\": [{\"s\": \"note-1\", \"p\": \"text\", \"v\": \"Купити фарби, 240 ₴\", \"c\": 18, \"a\": \"olena-4f1c\"}]}}\n\n// Нові зміни, також і ваші: так сервер підтверджує, що записав їх\n{\"t\": \"changes\", \"changes\": [{\"seq\": 42, \"actor\": \"olena-4f1c\", \"clock\": 18, \"shape\": \"note-1\", \"set\": {\"kind\": \"note\", \"x\": 120, \"y\": 80, \"w\": 180, \"h\": 180, \"color\": \"yellow\", \"text\": \"Купити фарби, 240 ₴\"}, \"author\": \"Олена\", \"at\": \"2026-12-30T09:15:00Z\"}]}\n\n// Усе, що було раніше, вже надіслано\n{\"t\": \"ready\"}\n\n// Ці зміни вже були записані раніше: actor і clock\n{\"t\": \"seen\", \"ids\": [\"olena-4f1c 18\"]}\n\n// Чийсь курсор\n{\"t\": \"here\", \"id\": \"ostap-77ab\", \"name\": \"Остап\", \"hue\": 20, \"x\": 300, \"y\": 220, \"tool\": \"pen\", \"draft\": {\"kind\": \"note\", \"x\": 120, \"y\": 80, \"w\": 180, \"h\": 180, \"color\": \"yellow\", \"text\": \"Купити фарби, 240 ₴\"}}\n\n// Людина пішла\n{\"t\": \"gone\", \"id\": \"ostap-77ab\", \"hue\": 0, \"x\": 0, \"y\": 0}"
+        }
+      }
+    }
+  },
+  "components": {
+    "schemas": {
+      "Error": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": [
+          "error"
+        ],
+        "properties": {
+          "error": {
+            "type": "object",
+            "additionalProperties": false,
+            "required": [
+              "code",
+              "message"
+            ],
+            "properties": {
+              "code": {
+                "type": "string",
+                "description": "Для програми",
+                "example": "not_found"
+              },
+              "message": {
+                "type": "string",
+                "description": "Пояснення англійською",
+                "example": "no such board"
+              }
+            }
+          }
+        }
+      },
+      "Set": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": [],
+        "properties": {
+          "kind": {
+            "type": "string",
+            "description": "Що це",
+            "example": "note",
+            "enum": [
+              "rect",
+              "ellipse",
+              "diamond",
+              "note",
+              "text",
+              "pen",
+              "arrow"
+            ]
+          },
+          "color": {
+            "type": "string",
+            "example": "yellow",
+            "enum": [
+              "ink",
+              "red",
+              "orange",
+              "yellow",
+              "green",
+              "blue",
+              "violet"
+            ]
+          },
+          "size": {
+            "type": "string",
+            "description": "Товщина або розмір літер",
+            "example": "m",
+            "enum": [
+              "s",
+              "m",
+              "l"
+            ]
+          },
+          "x": {
+            "type": "number",
+            "description": "Лівий край або початок стрілки",
+            "example": 120,
+            "minimum": -10000000.0,
+            "maximum": 10000000.0
+          },
+          "y": {
+            "type": "number",
+            "description": "Верхній край або початок стрілки",
+            "example": 80,
+            "minimum": -10000000.0,
+            "maximum": 10000000.0
+          },
+          "w": {
+            "type": "number",
+            "description": "Ширина",
+            "example": 180,
+            "minimum": -10000000.0,
+            "maximum": 10000000.0
+          },
+          "h": {
+            "type": "number",
+            "description": "Висота",
+            "example": 180,
+            "minimum": -10000000.0,
+            "maximum": 10000000.0
+          },
+          "x2": {
+            "type": "number",
+            "description": "Кінець стрілки",
+            "example": 300,
+            "minimum": -10000000.0,
+            "maximum": 10000000.0
+          },
+          "y2": {
+            "type": "number",
+            "description": "Кінець стрілки",
+            "example": 260,
+            "minimum": -10000000.0,
+            "maximum": 10000000.0
+          },
+          "z": {
+            "type": "number",
+            "description": "Що більше, то вище лежить",
+            "example": 1,
+            "minimum": -10000000.0,
+            "maximum": 10000000.0
+          },
+          "filled": {
+            "type": "boolean",
+            "description": "Чи зафарбовано",
+            "example": false
+          },
+          "gone": {
+            "type": "boolean",
+            "description": "Стерто. Щоб повернути, надішліть false",
+            "example": false
+          },
+          "text": {
+            "type": "string",
+            "description": "До 2000 знаків",
+            "example": "Купити фарби, 240 ₴",
+            "maxLength": 2000
+          },
+          "from": {
+            "type": "string",
+            "description": "Від якої фігури йде стрілка",
+            "example": "box-1"
+          },
+          "to": {
+            "type": "string",
+            "description": "До якої",
+            "example": "box-2"
+          },
+          "points": {
+            "type": "array",
+            "items": {
+              "type": "number",
+              "example": 120
+            },
+            "description": "Лінія олівця: x, y, x, y… До 4000 точок",
+            "maxItems": 8000
+          }
+        },
+        "minProperties": 1,
+        "description": "Властивості фігури. Надсилайте лише ті, що змінилися",
+        "example": {
+          "kind": "note",
+          "x": 120,
+          "y": 80,
+          "w": 180,
+          "h": 180,
+          "color": "yellow",
+          "text": "Купити фарби, 240 ₴"
+        }
+      },
+      "NewChange": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": [
+          "actor",
+          "clock",
+          "shape",
+          "set"
+        ],
+        "properties": {
+          "actor": {
+            "type": "string",
+            "description": "Хто змінив: випадковий id, свій на кожне підключення",
+            "example": "olena-4f1c",
+            "pattern": "^[a-zA-Z0-9_-]{1,40}$"
+          },
+          "clock": {
+            "type": "integer",
+            "description": "Лічильник змін. Беріть на 1 більше за найбільший, який ви бачили",
+            "example": 18,
+            "minimum": 1
+          },
+          "shape": {
+            "type": "string",
+            "description": "id фігури. Для нової придумайте свій",
+            "example": "note-1",
+            "pattern": "^[a-zA-Z0-9_-]{1,40}$"
+          },
+          "set": {
+            "$ref": "#/components/schemas/Set"
+          }
+        }
+      },
+      "Change": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": [
+          "seq",
+          "actor",
+          "clock",
+          "shape",
+          "set",
+          "author",
+          "at"
+        ],
+        "properties": {
+          "seq": {
+            "type": "integer",
+            "description": "Номер на цій дошці, без пропусків",
+            "example": 42
+          },
+          "actor": {
+            "type": "string",
+            "description": "Хто змінив: випадковий id, свій на кожне підключення",
+            "example": "olena-4f1c",
+            "pattern": "^[a-zA-Z0-9_-]{1,40}$"
+          },
+          "clock": {
+            "type": "integer",
+            "description": "Лічильник змін. Беріть на 1 більше за найбільший, який ви бачили",
+            "example": 18,
+            "minimum": 1
+          },
+          "shape": {
+            "type": "string",
+            "description": "id фігури. Для нової придумайте свій",
+            "example": "note-1",
+            "pattern": "^[a-zA-Z0-9_-]{1,40}$"
+          },
+          "set": {
+            "$ref": "#/components/schemas/Set"
+          },
+          "author": {
+            "type": "string",
+            "description": "Ім’я людини",
+            "example": "Олена"
+          },
+          "at": {
+            "type": "string",
+            "format": "date-time",
+            "description": "Коли збережено",
+            "example": "2026-12-30T09:15:00Z"
+          }
+        }
+      },
+      "Board": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": [
+          "id",
+          "key"
+        ],
+        "properties": {
+          "id": {
+            "type": "string",
+            "description": "Для перегляду",
+            "example": "vasha-doshka"
+          },
+          "key": {
+            "type": "string",
+            "description": "Для малювання",
+            "example": "kliuch-doshky"
+          }
+        }
+      },
+      "Key": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": [
+          "key"
+        ],
+        "properties": {
+          "key": {
+            "type": "string",
+            "description": "Новий ключ",
+            "example": "kliuch-doshky"
+          }
+        }
+      },
+      "Empty": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": [],
+        "properties": {}
+      },
+      "SendHello": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": [
+          "id"
+        ],
+        "properties": {
+          "key": {
+            "type": "string",
+            "description": "Без ключа можна лише дивитися",
+            "example": "kliuch-doshky"
+          },
+          "since": {
+            "type": "integer",
+            "example": 0,
+            "minimum": 0
+          },
+          "id": {
+            "type": "string",
+            "description": "Той самий, що й actor",
+            "example": "olena-4f1c",
+            "pattern": "^[a-zA-Z0-9_-]{1,40}$"
+          },
+          "name": {
+            "type": "string",
+            "description": "До 24 знаків",
+            "example": "Олена"
+          },
+          "hue": {
+            "type": "integer",
+            "description": "Колір курсора, від 0 до 359",
+            "example": 205
+          }
+        },
+        "description": "Перше повідомлення, не пізніше ніж за 10 секунд. since: останній відомий seq, а 0 означає всю дошку"
+      },
+      "SendChanges": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": [
+          "t",
+          "changes"
+        ],
+        "properties": {
+          "t": {
+            "type": "string",
+            "const": "changes"
+          },
+          "changes": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/NewChange"
+            },
+            "maxItems": 500
+          }
+        },
+        "description": "Намалювати. До 500 змін за раз"
+      },
+      "SendHere": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": [
+          "t",
+          "x",
+          "y"
+        ],
+        "properties": {
+          "t": {
+            "type": "string",
+            "const": "here"
+          },
+          "x": {
+            "type": "number",
+            "example": 300,
+            "minimum": -10000000.0,
+            "maximum": 10000000.0
+          },
+          "y": {
+            "type": "number",
+            "example": 220,
+            "minimum": -10000000.0,
+            "maximum": 10000000.0
+          },
+          "tool": {
+            "type": "string",
+            "example": "note"
+          },
+          "draft": {
+            "$ref": "#/components/schemas/Set"
+          }
+        },
+        "description": "Показати свій курсор. draft: фігура, яку ще малюють; не зберігається"
+      },
+      "FromClient": {
+        "oneOf": [
+          {
+            "$ref": "#/components/schemas/SendHello"
+          },
+          {
+            "$ref": "#/components/schemas/SendChanges"
+          },
+          {
+            "$ref": "#/components/schemas/SendHere"
+          }
+        ]
+      },
+      "Hello": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": [
+          "t",
+          "canDraw",
+          "owner"
+        ],
+        "properties": {
+          "t": {
+            "type": "string",
+            "const": "hello"
+          },
+          "canDraw": {
+            "type": "boolean",
+            "example": true
+          },
+          "owner": {
+            "type": "boolean",
+            "example": false
+          }
+        },
+        "description": "Відповідь на перше повідомлення: що вам дозволено"
+      },
+      "State": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": [
+          "t",
+          "state"
+        ],
+        "properties": {
+          "t": {
+            "type": "string",
+            "const": "state"
+          },
+          "state": {
+            "type": "object",
+            "additionalProperties": false,
+            "required": [
+              "seq",
+              "values"
+            ],
+            "properties": {
+              "seq": {
+                "type": "integer",
+                "description": "Номер останньої зміни",
+                "example": 42
+              },
+              "values": {
+                "type": "array",
+                "items": {
+                  "type": "object",
+                  "additionalProperties": false,
+                  "required": [
+                    "s",
+                    "p",
+                    "v",
+                    "c",
+                    "a"
+                  ],
+                  "properties": {
+                    "s": {
+                      "type": "string",
+                      "description": "id фігури",
+                      "example": "note-1"
+                    },
+                    "p": {
+                      "type": "string",
+                      "description": "Властивість",
+                      "example": "text"
+                    },
+                    "v": {
+                      "description": "Значення",
+                      "example": "Купити фарби, 240 ₴"
+                    },
+                    "c": {
+                      "type": "integer",
+                      "description": "clock зміни",
+                      "example": 18
+                    },
+                    "a": {
+                      "type": "string",
+                      "description": "actor зміни",
+                      "example": "olena-4f1c"
+                    }
+                  }
+                }
+              }
+            }
+          }
+        },
+        "description": "Уся дошка. Одна властивість фігури в кожному рядку"
+      },
+      "Changes": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": [
+          "t",
+          "changes"
+        ],
+        "properties": {
+          "t": {
+            "type": "string",
+            "const": "changes"
+          },
+          "changes": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/Change"
+            }
+          }
+        },
+        "description": "Нові зміни, також і ваші: так сервер підтверджує, що записав їх"
+      },
+      "Ready": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": [
+          "t"
+        ],
+        "properties": {
+          "t": {
+            "type": "string",
+            "const": "ready"
+          }
+        },
+        "description": "Усе, що було раніше, вже надіслано"
+      },
+      "Seen": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": [
+          "t",
+          "ids"
+        ],
+        "properties": {
+          "t": {
+            "type": "string",
+            "const": "seen"
+          },
+          "ids": {
+            "type": "array",
+            "items": {
+              "type": "string",
+              "example": "olena-4f1c 18"
+            }
+          }
+        },
+        "description": "Ці зміни вже були записані раніше: actor і clock"
+      },
+      "Here": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": [
+          "t",
+          "id",
+          "name",
+          "hue",
+          "x",
+          "y"
+        ],
+        "properties": {
+          "t": {
+            "type": "string",
+            "const": "here"
+          },
+          "id": {
+            "type": "string",
+            "example": "ostap-77ab"
+          },
+          "name": {
+            "type": "string",
+            "example": "Остап"
+          },
+          "hue": {
+            "type": "integer",
+            "example": 20
+          },
+          "x": {
+            "type": "number",
+            "example": 300
+          },
+          "y": {
+            "type": "number",
+            "example": 220
+          },
+          "tool": {
+            "type": "string",
+            "example": "pen"
+          },
+          "draft": {
+            "oneOf": [
+              {
+                "$ref": "#/components/schemas/Set"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          }
+        },
+        "description": "Чийсь курсор"
+      },
+      "Gone": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": [
+          "t",
+          "id",
+          "hue",
+          "x",
+          "y"
+        ],
+        "properties": {
+          "t": {
+            "type": "string",
+            "const": "gone"
+          },
+          "id": {
+            "type": "string",
+            "example": "ostap-77ab"
+          },
+          "hue": {
+            "type": "integer",
+            "example": 0
+          },
+          "x": {
+            "type": "number",
+            "example": 0
+          },
+          "y": {
+            "type": "number",
+            "example": 0
+          }
+        },
+        "description": "Людина пішла"
+      },
+      "FromServer": {
+        "oneOf": [
+          {
+            "$ref": "#/components/schemas/Hello"
+          },
+          {
+            "$ref": "#/components/schemas/State"
+          },
+          {
+            "$ref": "#/components/schemas/Changes"
+          },
+          {
+            "$ref": "#/components/schemas/Ready"
+          },
+          {
+            "$ref": "#/components/schemas/Seen"
+          },
+          {
+            "$ref": "#/components/schemas/Here"
+          },
+          {
+            "$ref": "#/components/schemas/Gone"
+          }
+        ]
+      }
+    },
+    "responses": {
+      "e400": {
+        "description": "Тіло запиту не вдалося прочитати.",
+        "content": {
+          "application/json": {
+            "schema": {
+              "$ref": "#/components/schemas/Error"
+            }
+          }
+        }
+      },
+      "e403": {
+        "description": "Немає права: ключ чи cookie не підходять.",
+        "content": {
+          "application/json": {
+            "schema": {
+              "$ref": "#/components/schemas/Error"
+            }
+          }
+        }
+      },
+      "e404": {
+        "description": "Такої дошки немає.",
+        "content": {
+          "application/json": {
+            "schema": {
+              "$ref": "#/components/schemas/Error"
+            }
+          }
+        }
+      },
+      "e409": {
+        "description": "Гості вже тут.",
+        "content": {
+          "application/json": {
+            "schema": {
+              "$ref": "#/components/schemas/Error"
+            }
+          }
+        }
+      },
+      "e422": {
+        "description": "Значення не підходить.",
+        "content": {
+          "application/json": {
+            "schema": {
+              "$ref": "#/components/schemas/Error"
+            }
+          }
+        }
+      },
+      "e429": {
+        "description": "Забагато запитів, зачекайте."
+      }
+    },
+    "securitySchemes": {
+      "owner": {
+        "type": "apiKey",
+        "in": "cookie",
+        "name": "owner",
+        "description": "Лише для власника дошки: потрібна cookie, яку дає її створення."
+      }
+    }
+  }
+}
