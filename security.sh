@@ -20,6 +20,7 @@ for s in server site; do
   check "$s does not run as root" no "$(inside $s sh -c '[ "$(id -u)" = 0 ]')"
   check "$s cannot change its files" no "$(inside $s sh -c 'touch /usr/local/bin/x || touch /etc/x')"
 done
+sleep 20 # only 12 new boards a minute are allowed, and the browser tests may have just made them
 check "a request from another site" 403 "$(code -X POST -H 'Origin: https://evil.example' -H 'Sec-Fetch-Site: cross-site' "$url/api/boards")"
 answer=$(curl -s -i -X POST "$url/api/boards" | tr -d '\r')
 board=$(echo "$answer" | tail -1)
