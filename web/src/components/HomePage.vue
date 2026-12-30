@@ -1,7 +1,7 @@
 <script setup lang="ts">
 import { onBeforeUnmount, onMounted, ref, useTemplateRef } from 'vue'
 import { drawBoard, drawPointer, drawShape } from '../board/draw'
-import { alone, link, remember, visited } from '../memory'
+import { alone, home, link, remember, visited } from '../memory'
 import { story, STORY_SECONDS } from '../story'
 import { dark, look, toggleTheme } from '../theme'
 import Icon from './Icon.vue'
@@ -80,7 +80,7 @@ onBeforeUnmount(() => cancelAnimationFrame(frame))
         </ul>
       </nav>
       <p v-if="alone" class="alone">Працює у вашому браузері, без сервера. Відкрийте дошку у двох вкладках і малюйте в обох.</p>
-      <p class="links"><a v-if="alone" href="https://sp1ker2.github.io/" target="_top">Усі проєкти</a><a href="https://github.com/Sp1ker2/doska">Як це зроблено</a></p>
+      <p class="links"><a v-if="alone" href="https://sp1ker2.github.io/" target="_top">Усі проєкти</a><a :href="`${home}docs/`">API</a><a href="https://github.com/Sp1ker2/doska">Як це зроблено</a></p>
     </section>
   </main>
 </template>
@@ -99,7 +99,7 @@ li { font-size: 16px; padding: 3px 0; }
 li span { color: var(--soft); }
 a { color: inherit; text-underline-offset: 4px; }
 .alone { margin: 28px 0 0; font-size: 16px; color: var(--soft); }
-.links { display: flex; gap: 20px; margin: 24px 0 0; font-size: 16px; }
+.links { display: flex; flex-wrap: wrap; gap: 4px 20px; margin: 24px 0 0; font-size: 16px; }
 .alone + .links { margin-top: 8px; }
 .theme { position: absolute; z-index: 1; right: 20px; top: 18px; display: flex; align-items: center; gap: 8px; padding: 10px 14px; border-radius: 8px; font-weight: 500; }
 .theme:hover { background: var(--hover); }
