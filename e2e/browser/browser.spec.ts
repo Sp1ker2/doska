@@ -85,3 +85,14 @@ test('it lives in a frame of the portfolio', async ({ page }) => {
   await frame.getByRole('button', { name: 'Нова дошка' }).click()
   await expect(frame.getByRole('heading', { name: 'Чиста дошка' })).toBeVisible()
 })
+
+test('the description of the API is published too, and says that there is no server here', async ({ browser, baseURL }) => {
+  const page = await browser.newPage() // it asks for a server and gets 404, and that is all right
+  await page.goto(baseURL!)
+  await page.getByRole('link', { name: 'API', exact: true }).click()
+  await expect(page.getByRole('heading', { name: 'API Дошки' })).toBeVisible()
+  await expect(page.locator('article')).toHaveCount(6)
+  await expect(page.getByText('Адреса: http://localhost:8100')).toBeVisible()
+  await expect(page.getByText('Спробувати')).toHaveCount(0)
+  await page.close()
+})
