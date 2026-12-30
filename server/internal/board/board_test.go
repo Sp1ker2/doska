@@ -164,7 +164,7 @@ func startServer(t *testing.T, s *Store) string {
 	}
 	ctx, cancel := context.WithCancel(context.Background())
 	hub := NewHub(ctx, s, bus)
-	srv := httptest.NewServer(Handler(hub, NewBots(hub)))
+	srv := httptest.NewServer(Handler(hub, NewBots(hub, s)))
 	t.Cleanup(func() { cancel(); hub.Wait(); srv.Close(); bus.Close() })
 	return srv.URL
 }
@@ -299,17 +299,17 @@ func TestWatchingOnly(t *testing.T) {
 
 func TestGuestsDraw(t *testing.T) {
 	s, id, key := newBoard(t)
-	url := startServer(t, s)
+	url, other := startServer(t, s), startServer(t, s)
 	p := connect(t, url, id, key, 0)
-	invite := func() int {
+	invite := func(url string) int {
 		resp, err := http.Post(url+"/api/boards/"+id+"/guests", "application/json", strings.NewReader(`{"key":"`+key+`","x":0,"y":0}`))
 		if err != nil {
 			t.Fatal(err)
 		}
 		return resp.StatusCode
 	}
-	if a, b := invite(), invite(); a != 202 || b != 409 {
-		t.Errorf("invited: %d, then %d", a, b)
+	if a, b, c := invite(url), invite(url), invite(other); a != 202 || b != 409 || c != 409 {
+		t.Errorf("invited: %d, then %d, by another server %d", a, b, c)
 	}
 	for p.seq < 3 {
 		p.until("changes")

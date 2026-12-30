@@ -274,3 +274,15 @@ func (s *Store) State(ctx context.Context, board string) (st State, err error) {
 	})
 	return st, err
 }
+
+// Occupy lets one server send guests to a board: the others see that they are there.
+func (s *Store) Occupy(ctx context.Context, board string, d time.Duration) (bool, error) {
+	tag, err := s.db.Exec(ctx, `UPDATE boards SET guests_until = now() + $2
+		WHERE id = $1 AND (guests_until IS NULL OR guests_until < now())`, board, d)
+	return tag.RowsAffected() == 1, err
+}
+
+func (s *Store) Release(ctx context.Context, board string) error {
+	_, err := s.db.Exec(ctx, "UPDATE boards SET guests_until = NULL WHERE id = $1", board)
+	return err
+}

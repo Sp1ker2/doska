@@ -36,7 +36,8 @@ func run(ctx context.Context) error {
 		return err
 	}
 	defer bus.Close()
-	hub := board.NewHub(ctx, board.NewStore(db), bus)
+	store := board.NewStore(db)
+	hub := board.NewHub(ctx, store, bus)
 	defer hub.Wait()
-	return web.Serve(ctx, ":8000", board.Handler(hub, board.NewBots(hub)))
+	return web.Serve(ctx, ":8000", board.Handler(hub, board.NewBots(hub, store)))
 }

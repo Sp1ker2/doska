@@ -86,14 +86,7 @@ test('the page makes a board; its answers, its messages and the example are what
   await ask('post', '/api/boards/{id}/guests', 400, id, { nobody: 1 })
   await ask('post', '/api/boards/{id}/guests', 403, id, { key: 'wrong' })
   await ask('post', '/api/boards/{id}/guests', 202, id, { key, x: 0, y: 0 })
-  // Each of the two servers knows only its own guests, so the third call is refused at the latest.
-  let busy = false
-  for (let i = 0; i < 3 && !busy; i++) {
-    const again = await request.post(`/api/boards/${id}/guests`, { data: { key } })
-    busy = again.status() === 409
-    if (busy) fits(doc.components.responses.e409.content['application/json'].schema, await again.json(), 'busy')
-  }
-  expect(busy).toBe(true)
+  for (let i = 0; i < 3; i++) await ask('post', '/api/boards/{id}/guests', 409, id, { key }) // whichever of the two servers answers
   await ask('post', '/api/boards/{id}/owner', 403, id, { owner: 'wrong' })
   expect((await ask('post', '/api/boards/{id}/key', 200, id)).key).not.toBe(key)
   await ask('post', '/api/boards/{id}/key', 404, 'nema')

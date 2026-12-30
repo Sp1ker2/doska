@@ -80,7 +80,11 @@ func Handler(h *Hub, bots *Bots) http.Handler {
 		if !canDraw {
 			return 0, nil, web.Fail(403, "read_only", "this link is for watching only")
 		}
-		if !bots.Invite(r.PathValue("id"), in.Key, in.X, in.Y) {
+		came, err := bots.Invite(r.Context(), r.PathValue("id"), in.Key, in.X, in.Y)
+		if err != nil {
+			return 0, nil, err
+		}
+		if !came {
 			return 0, nil, web.Fail(409, "busy", "guests are already here")
 		}
 		return 202, struct{}{}, nil

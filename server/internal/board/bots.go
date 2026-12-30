@@ -9,37 +9,45 @@ import (
 	"math"
 	"strings"
 	"sync"
+	"sync/atomic"
 	"time"
 )
 
 // Bots are guests for somebody who came alone and wants to see how working
 // together looks. They draw through the same code as people.
 type Bots struct {
-	hub *Hub
-
-	mu   sync.Mutex
-	busy map[string]bool
+	hub   *Hub
+	store *Store
+	busy  atomic.Int32 // boards with guests of this server
 }
 
-func NewBots(h *Hub) *Bots { return &Bots{hub: h, busy: map[string]bool{}} }
+const (
+	visit     = 90 * time.Second // guests never stay longer
+	mostBoard = 50
+)
+
+func NewBots(h *Hub, s *Store) *Bots { return &Bots{hub: h, store: s} }
 
 // Invite sends three guests to the board. They leave when they are done.
-func (b *Bots) Invite(board, key string, x, y float64) bool {
-	b.mu.Lock()
-	defer b.mu.Unlock()
-	if b.busy[board] || len(b.busy) >= 50 {
-		return false
+func (b *Bots) Invite(ctx context.Context, board, key string, x, y float64) (bool, error) {
+	if b.busy.Add(1) > mostBoard {
+		b.busy.Add(-1)
+		return false, nil
 	}
-	b.busy[board] = true
+	if free, err := b.store.Occupy(ctx, board, visit+5*time.Second); err != nil || !free {
+		b.busy.Add(-1)
+		return false, err
+	}
 	b.hub.wg.Go(func() {
-		defer func() {
-			b.mu.Lock()
-			defer b.mu.Unlock()
-			delete(b.busy, board)
-		}()
+		defer b.busy.Add(-1)
 		b.play(board, key, x, y)
+		ctx, cancel := context.WithTimeout(context.Background(), 3*time.Second) // the server may be stopping
+		defer cancel()
+		if err := b.store.Release(ctx, board); err != nil {
+			slog.Error("guests have left, but the board is still busy", "err", err)
+		}
 	})
-	return true
+	return true, nil
 }
 
 type set map[string]any
@@ -59,7 +67,7 @@ type guest struct {
 const frame = 45 * time.Millisecond
 
 func (b *Bots) play(board, key string, x, y float64) {
-	ctx, cancel := context.WithTimeout(b.hub.ctx, 90*time.Second)
+	ctx, cancel := context.WithTimeout(b.hub.ctx, visit)
 	defer cancel()
 	meet := func(name string, hue int, dx, dy, z float64) *guest {
 		return &guest{b, ctx, board, key, "guest-" + strings.ToLower(rand.Text()[:8]), name, hue, x + dx, y + dy, z}
